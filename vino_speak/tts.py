@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import threading
-import warnings
 from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
@@ -33,9 +32,6 @@ MAX_CACHED_VOICES = 64
 # chunk exists (pinned by
 # `test_playback.py::test_with_the_rate_known_the_player_starts_before_the_first_chunk`).
 SAMPLE_RATE = 24000
-# Undoes OpenVINO 2026.4's CPU pin on Kokoro's vocoder (docs/architecture.md,
-# "The NPU vocoder override"). Remove with #7.
-NPU_PROPERTIES = {"NPUW_SUBMODEL_DEVICE": ""}
 MISSING_DEPENDENCIES = "Install vinoSpeak's dependencies with 'uv sync'."
 
 
@@ -158,11 +154,6 @@ class Synthesizer:
         self._ov = ov
         self._genai = ov_genai
         _preload_npu_compiler(device)
-        # Until one generate() works, a failure gets one retry with OpenVINO's
-        # pin (pinned by
-        # `test_tts.py::test_a_first_generate_that_fails_on_the_npu_retries_with_the_pin`,
-        # `test_tts.py::test_once_the_override_has_worked_errors_are_not_retried`).
-        self._unproven_override = False
         self._pipeline = self._load()
         self._voices: OrderedDict[str, Any] = OrderedDict()
         self._lock = threading.Lock()
@@ -174,41 +165,15 @@ class Synthesizer:
         )
 
     def _load(self) -> Any:
-        if is_npu(self.device):
-            try:
-                pipeline = self._pipeline_for(**NPU_PROPERTIES)
-            except RuntimeError as error:
-                self._warn_pinned(error)
-            else:
-                self._unproven_override = True
-                return pipeline
         return self._pipeline_for()
 
-    def _warn_pinned(self, error: Exception) -> None:
-        warnings.warn(
-            f"The NPU couldn't run Kokoro's vocoder ({error}); falling back to "
-            "OpenVINO's default, which runs it on the CPU. Speech works but "
-            "saves no battery (vinoSpeak#12).",
-            RuntimeWarning,
-            stacklevel=3,
-        )
-
     def _generate(self, text: str, voice: str, language: str, speed: float) -> Audio:
-        try:
-            result = self._pipeline.generate(
-                text, self._voice(voice), language=language, speed=float(speed)
-            )
-            if not result.speeches:
-                raise RuntimeError("OpenVINO GenAI did not return any speech.")
-            samples = get_audio_data(result.speeches[0], self._ov)
-        except RuntimeError as error:
-            if not self._unproven_override:
-                raise
-            self._unproven_override = False
-            self._warn_pinned(error)
-            self._pipeline = self._pipeline_for()
-            return self._generate(text, voice, language, speed)
-        self._unproven_override = False
+        result = self._pipeline.generate(
+            text, self._voice(voice), language=language, speed=float(speed)
+        )
+        if not result.speeches:
+            raise RuntimeError("OpenVINO GenAI did not return any speech.")
+        samples = get_audio_data(result.speeches[0], self._ov)
         return Audio(samples, int(result.output_sample_rate))
 
     def _voice(self, voice: str) -> Any:

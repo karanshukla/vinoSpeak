@@ -34,30 +34,21 @@ imported, it runs at the top of the package (every entry point imports the
 package first). The user's consent file is left untouched for other OpenVINO
 tools. `tests/test_telemetry.py` verifies both behaviors.
 
-## The NPU vocoder override
+## The NPU vocoder, before OpenVINO 2026.5
 
-OpenVINO 2026.4 pins Kokoro's vocoder to the CPU to work around an NPU compiler
-bug that driver 1.32.0 on Wildcat Lake does not exhibit (verified 2026-10-17).
-vinoSpeak passes `NPUW_SUBMODEL_DEVICE=""` on the NPU to clear that pin so the
-entire model runs on the NPU.
+OpenVINO 2026.4 pinned Kokoro's vocoder (Model B's subgraph 8) to the CPU with
+`NPUW_SUBMODEL_DEVICE="8:CPU"`, working around an NPU compiler bug with an MVN
+layer (openvinotoolkit/openvino#37560). Driver 1.32.0 on Wildcat Lake did not
+have the bug, so from 2026-10-17 vinoSpeak cleared the pin on the NPU, which
+took CPU time for 16.9 s of audio from 21 s to 0.22 s. If compiling or the
+first `generate()` failed, it fell back to the pin with a warning.
 
-Because other drivers may still hit the bug, vinoSpeak handles two failure paths
-by falling back to OpenVINO's default pin with a `RuntimeWarning`:
-
-- **Compilation failure:** If the pipeline fails to compile with the override,
-  vinoSpeak rebuilds it without the override.
-- **First generation failure:** If the first `generate()` call raises or returns
-  non-finite samples, vinoSpeak retries once with the pin. Once a single
-  `generate()` call succeeds with the override, subsequent errors propagate
-  normally.
-
-Speech still works with the CPU pin, though without the NPU battery savings
-(vinoSpeak#12). This override will be removed in vinoSpeak#7. Pinned by
-`test_an_npu_that_cant_compile_the_vocoder_falls_back_to_the_pin`,
-`test_a_first_generate_that_fails_on_the_npu_retries_with_the_pin`,
-`test_non_finite_audio_on_the_npu_retries_with_the_pin`, and
-`test_once_the_override_has_worked_errors_are_not_retried` in
-`tests/test_tts.py`.
+OpenVINO 2026.5.0 drops the pin (openvinotoolkit/openvino#37771). On
+2026-12-06, on Wildcat Lake with driver 1.35.0, OpenVINO's default partitioning
+and the override produced the same audio (329 dB SNR, compiled with an empty
+cache) at the same CPU time, 1.9 s for a 13.3 s clip including process
+startup. With nothing left to override, vinoSpeak passes no NPU properties,
+and the fallback is gone (vinoSpeak#7).
 
 ## The NPU compiler preload
 
