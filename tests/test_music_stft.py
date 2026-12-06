@@ -37,7 +37,9 @@ def test_htdemucs_spec_and_ispec_round_trip():
     sine = np.stack([np.sin(2 * np.pi * 440 * t), np.cos(2 * np.pi * 220 * t)])[np.newaxis]
     z_sine = stft.htdemucs_spec(sine, n_fft=512, hop_length=128)
     back_sine = stft.htdemucs_ispec(z_sine, length=16384, n_fft=512, hop_length=128)
-    assert np.max(np.abs(back_sine - sine)) < 1e-4
+    # _spec drops two border frames, so the first and last n_fft samples don't come back.
+    interior = slice(512, -512)
+    assert np.max(np.abs(back_sine[..., interior] - sine[..., interior])) < 1e-4
 
 
 def test_reflect_pad_handles_very_short_signal():

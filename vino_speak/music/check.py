@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .audio import load_audio, save_audio
 from .midi import Note, midi_to_hz, read_midi
@@ -17,19 +17,14 @@ DEFAULT_GAP_S = 0.4
 DEFAULT_MIDI_GAIN = 0.7
 
 
-def _np() -> Any:
-    import numpy as np
-
-    return np
-
-
 def synthesize_notes(
     notes: Sequence[Note],
     length_samples: int,
     sample_rate: int,
 ) -> np.ndarray:
     """Synthesize MIDI notes into a mono float32 waveform with a clean harmonic tone."""
-    np = _np()
+    import numpy as np
+
     out = np.zeros(length_samples, dtype=np.float32)
     attack_len = max(1, round(0.008 * sample_rate))
     release_len = max(1, round(0.025 * sample_rate))
@@ -69,7 +64,8 @@ def build_check_audio(
     midi_gain: float = DEFAULT_MIDI_GAIN,
 ) -> np.ndarray:
     """Concatenate `[original, gap, midi, gap, original + midi]` as mono float32."""
-    np = _np()
+    import numpy as np
+
     orig = np.asarray(original, dtype=np.float32)
     if orig.ndim == 2:
         orig = orig.mean(axis=0, dtype=np.float32)

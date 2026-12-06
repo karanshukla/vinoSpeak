@@ -8,7 +8,7 @@ Matches Demucs 4.1 (`demucs/spec.py` and `demucs/htdemucs.py`).
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     import numpy as np
@@ -17,22 +17,20 @@ HTDEMUCS_N_FFT = 4096
 HTDEMUCS_HOP_LENGTH = 1024
 
 
-def _np() -> Any:
-    import numpy as np
-
-    return np
-
-
 def hann_periodic(n_fft: int) -> np.ndarray:
     """Periodic Hann window, identical to `torch.hann_window(n_fft, periodic=True)`."""
-    np = _np()
+    import numpy as np
+
     return np.asarray(np.hanning(n_fft + 1)[:-1], dtype=np.float64)
 
 
 def _reflect_pad_1d(x: np.ndarray, pad_left: int, pad_right: int) -> np.ndarray:
     """Reflect-pad along the last axis; falls back to edge padding if input is too short."""
-    np = _np()
-    mode = "reflect" if x.shape[-1] > max(pad_left, pad_right) else "edge"
+    import numpy as np
+
+    mode: Literal["reflect", "edge"] = (
+        "reflect" if x.shape[-1] > max(pad_left, pad_right) else "edge"
+    )
     widths = [(0, 0)] * (x.ndim - 1) + [(pad_left, pad_right)]
     return np.asarray(np.pad(x, widths, mode=mode), dtype=x.dtype)
 
@@ -47,7 +45,8 @@ def stft(
 
     Input shape `(..., length)` -> output shape `(..., n_fft // 2 + 1, frames)` complex64.
     """
-    np = _np()
+    import numpy as np
+
     x64 = np.asarray(x, dtype=np.float64)
     padded = _reflect_pad_1d(x64, n_fft // 2, n_fft // 2)
     n_frames = 1 + (padded.shape[-1] - n_fft) // hop_length
@@ -76,7 +75,8 @@ def istft(
     length: int | None = None,
 ) -> np.ndarray:
     """Inverse of `stft`, matching `torch.istft(..., center=True, normalized=True)`."""
-    np = _np()
+    import numpy as np
+
     z128 = np.asarray(z, dtype=np.complex128)
     leading = z128.shape[:-2]
     n_frames = z128.shape[-1]
@@ -125,7 +125,8 @@ def htdemucs_ispec(
     hop_length: int = HTDEMUCS_HOP_LENGTH,
 ) -> np.ndarray:
     """HTDemucs `_ispec`: restores Nyquist bin and border frames, then inverts STFT."""
-    np = _np()
+    import numpy as np
+
     widths = [(0, 0)] * (z.ndim - 2) + [(0, 1), (2, 2)]
     z_padded = np.pad(z, widths, mode="constant")
     pad = hop_length // 2 * 3
@@ -136,15 +137,17 @@ def htdemucs_ispec(
 
 def complex_to_channels(z: np.ndarray) -> np.ndarray:
     """Pack complex `(..., C, F, T)` as real `(..., 2*C, F, T)` interleaved `[Re, Im]`."""
-    np = _np()
-    stacked = np.stack((z.real, z.imag), axis=-2)
+    import numpy as np
+
+    stacked = np.stack((z.real, z.imag), axis=-3)
     shape = (*z.shape[:-3], z.shape[-3] * 2, z.shape[-2], z.shape[-1])
     return np.asarray(stacked.reshape(shape), dtype=np.float32)
 
 
 def channels_to_complex(x: np.ndarray) -> np.ndarray:
     """Unpack real `(..., 2*C, F, T)` interleaved `[Re, Im]` into complex `(..., C, F, T)`."""
-    np = _np()
+    import numpy as np
+
     if x.shape[-3] % 2 != 0:
         raise ValueError(f"Expected even channel count for CaC, got {x.shape[-3]}.")
     channels = x.shape[-3] // 2

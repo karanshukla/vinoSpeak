@@ -8,7 +8,7 @@ TensorFlow, resampy, or pretty_midi dependencies.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .midi import Note, hz_to_midi
 
@@ -30,15 +30,10 @@ WINDOW_OFFSET_S = (FFT_HOP / AUDIO_SAMPLE_RATE) * (
 ) + 0.0018
 
 
-def _np() -> Any:
-    import numpy as np
-
-    return np
-
-
 def model_frames_to_time(n_frames: int) -> np.ndarray:
     """Convert Basic Pitch frame indices `0..n_frames-1` to timestamps in seconds."""
-    np = _np()
+    import numpy as np
+
     original = np.arange(n_frames, dtype=np.float64) * (FFT_HOP / AUDIO_SAMPLE_RATE)
     window_numbers = np.floor(np.arange(n_frames, dtype=np.float64) / ANNOT_N_FRAMES)
     return np.asarray(original - (WINDOW_OFFSET_S * window_numbers), dtype=np.float64)
@@ -50,7 +45,8 @@ def get_infered_onsets(
     n_diff: int = 2,
 ) -> np.ndarray:
     """Infer additional onsets from positive frame-energy differences."""
-    np = _np()
+    import numpy as np
+
     diffs = []
     for step in range(1, n_diff + 1):
         frames_appended = np.concatenate([np.zeros((step, frames.shape[1])), frames])
@@ -67,7 +63,8 @@ def get_infered_onsets(
 
 def _argrelmax_axis0(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Strict local maxima along axis 0, matching `scipy.signal.argrelmax(arr, axis=0)`."""
-    np = _np()
+    import numpy as np
+
     if values.shape[0] < 3:
         empty = np.empty(0, dtype=np.intp)
         return empty, empty
@@ -106,7 +103,8 @@ def _extract_pitch_bends(
     pitch_idx: int,
 ) -> tuple[int, ...]:
     """Weighted pitch-bend offset in contour bins around `pitch_idx`."""
-    np = _np()
+    import numpy as np
+
     center = pitch_idx * CONTOURS_BINS_PER_SEMITONE + 1
     lo = max(0, center - CONTOURS_BINS_PER_SEMITONE)
     hi = min(contours.shape[1], center + CONTOURS_BINS_PER_SEMITONE + 1)
@@ -135,7 +133,8 @@ def output_to_notes_polyphonic(
     energy_tol: int = 11,
 ) -> list[Note]:
     """Decode Basic Pitch `(frames, onsets, contours)` into sorted MIDI `Note` events."""
-    np = _np()
+    import numpy as np
+
     n_frames = int(frames.shape[0])
     if n_frames == 0:
         return []

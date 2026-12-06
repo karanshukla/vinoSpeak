@@ -55,15 +55,10 @@ _BACKBONE_CANDIDATES = (
 Progress = Callable[[int, int], None]
 
 
-def _np() -> Any:
-    import numpy as np
-
-    return np
-
-
 def window_audio(audio: np.ndarray) -> tuple[np.ndarray, int]:
     """Slice 1-D 22050 Hz mono audio into overlapping `(n_windows, AUDIO_N_SAMPLES)` chunks."""
-    numpy = _np()
+    import numpy
+
     arr = numpy.asarray(audio, dtype=numpy.float32)
     orig_len = int(arr.shape[0])
     padded = numpy.concatenate([numpy.zeros(OVERLAP_SAMPLES // 2, dtype=numpy.float32), arr])
@@ -78,7 +73,8 @@ def window_audio(audio: np.ndarray) -> tuple[np.ndarray, int]:
 
 def unwrap_output(output: np.ndarray, audio_original_length: int) -> np.ndarray:
     """Stitch overlapping `(n_windows, ANNOT_N_FRAMES, bins)` predictions into `(T, bins)`."""
-    numpy = _np()
+    import numpy
+
     n_olap = OVERLAP_FRAMES // 2
     trimmed = output[:, n_olap : output.shape[1] - n_olap, :]
     unwrapped = trimmed.reshape(-1, output.shape[-1])
@@ -86,21 +82,37 @@ def unwrap_output(output: np.ndarray, audio_original_length: int) -> np.ndarray:
     return numpy.asarray(unwrapped[:n_output_frames], dtype=numpy.float32)
 
 
+def _port_name(port: Any) -> str:
+    try:
+        return str(port.any_name or "")
+    except RuntimeError:  # OpenVINO raises for a tensor with no names
+        return ""
+
+
+def _output_index(label: str, position: int) -> int:
+    """TF exports Basic Pitch's outputs as `StatefulPartitionedCall:N`, N in key order
+    contour, note, onset, whatever order the IR lists them (pinned by
+    `test_music_engines.py::test_notes_orders_unnamed_outputs_by_tf_index`)."""
+    _, colon, suffix = label.rpartition(":")
+    return int(suffix) if colon and suffix.isdigit() else position
+
+
 def _extract_posteriors(
     compiled: Any,
     raw_outputs: Any,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Map compiled backbone outputs to `(frames, onsets, contours)` regardless of order."""
-    numpy = _np()
+    import numpy
+
     named: dict[str, np.ndarray] = {}
-    by_shape_88: list[np.ndarray] = []
+    by_shape_88: list[tuple[int, np.ndarray]] = []
     contours: np.ndarray | None = None
 
     for idx, port in enumerate(compiled.outputs):
         arr = numpy.asarray(raw_outputs[compiled.output(idx)], dtype=numpy.float32)
         if arr.ndim == 3:
             arr = arr[0]
-        label = (port.any_name or "").lower()
+        label = _port_name(port).lower()
         if (
             "contour" in label
             or arr.shape[-1] == ANNOTATIONS_N_SEMITONES * CONTOURS_BINS_PER_SEMITONE
@@ -111,14 +123,15 @@ def _extract_posteriors(
         elif "note" in label or "frame" in label:
             named["note"] = arr
         elif arr.shape[-1] == ANNOTATIONS_N_SEMITONES:
-            by_shape_88.append(arr)
+            by_shape_88.append((_output_index(label, idx), arr))
 
+    unnamed = [arr for _, arr in sorted(by_shape_88, key=lambda pair: pair[0])]
     frames = named.get("note")
     onsets = named.get("onset")
-    if frames is None and by_shape_88:
-        frames = by_shape_88.pop(0)
-    if onsets is None and by_shape_88:
-        onsets = by_shape_88.pop(0)
+    if frames is None and unnamed:
+        frames = unnamed.pop(0)
+    if onsets is None and unnamed:
+        onsets = unnamed.pop(0)
     if frames is None or onsets is None:
         raise RuntimeError("Basic Pitch backbone did not return frame and onset posteriors.")
     if contours is None:
@@ -158,7 +171,8 @@ class NoteTranscriber:
             self._backbone = core.compile_model(str(backbone_ir), device)
 
     def _infer_window(self, chunk: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        numpy = _np()
+        import numpy
+
         batch = chunk[numpy.newaxis, :, numpy.newaxis].astype(numpy.float32, copy=False)
         if self._frontend is not None:
             fe_rank = len(self._frontend.inputs[0].get_partial_shape())
@@ -178,7 +192,8 @@ class NoteTranscriber:
         on_progress: Progress | None = None,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Run Basic Pitch on 22050 Hz mono audio and return `(frames, onsets, contours)`."""
-        numpy = _np()
+        import numpy
+
         windows, orig_len = window_audio(audio)
         frames_list: list[np.ndarray] = []
         onsets_list: list[np.ndarray] = []

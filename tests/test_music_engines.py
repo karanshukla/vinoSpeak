@@ -240,7 +240,7 @@ def test_separator_dual_input_and_file_save(monkeypatch, tmp_path):
     )
 
     class _Core:
-        def compile_model(self, path, device):
+        def compile_model(self, path, device, config=None):
             return compiled
 
     monkeypatch.setattr(separate, "open_core", lambda device: _Core())
@@ -278,7 +278,7 @@ def test_separator_single_input_npu_warning_and_errors(monkeypatch, tmp_path, ca
     )
 
     class _Core:
-        def compile_model(self, path, device):
+        def compile_model(self, path, device, config=None):
             return compiled
 
     monkeypatch.setattr(separate, "open_core", lambda device: _Core())
@@ -334,14 +334,14 @@ def test_notes_split_frontend_cpu_and_backbone_npu(monkeypatch, tmp_path):
     )
 
     class _Core:
-        def compile_model(self, path, device):
+        def compile_model(self, path, device, config=None):
             compiled_devices.append((Path(path).name, device))
-            return fe if "frontend" in path else bb
+            return fe if "frontend" in Path(path).name else bb
 
     monkeypatch.setattr(notes, "open_core", lambda device: _Core())
     _fake_soundfile_module(
         monkeypatch,
-        stereo_data=np.zeros((22050 * 2, 1), dtype=np.float32),
+        stereo_data=np.zeros((22050, 1), dtype=np.float32),
         sr=22050,
     )
 
@@ -465,3 +465,51 @@ def test_slow_atempo_filter_and_subprocess(monkeypatch, tmp_path):
     monkeypatch.setattr(slow.shutil, "which", lambda _: None)
     with pytest.raises(RuntimeError, match="ffmpeg"):
         slow.slow_audio(src, out)
+
+
+def test_separator_compiles_gpu_in_f32(monkeypatch, tmp_path):
+    ir_dir = tmp_path / "ir"
+    ir_dir.mkdir()
+    (ir_dir / "htdemucs_core.xml").write_text("<net/>")
+    (ir_dir / "htdemucs_6s_core.xml").write_text("<net/>")
+    compiled = _FakeCompiled([_FakePort((1, 2, 512))], [_FakePort((1, 4, 2, 512))], lambda f: [])
+    calls: list[tuple[str, str, dict[str, str]]] = []
+
+    class _Core:
+        def compile_model(self, path, device, config=None):
+            calls.append((Path(path).name, device, config))
+            return compiled
+
+    monkeypatch.setattr(separate, "open_core", lambda device: _Core())
+    separate.Separator("htdemucs", device="GPU", model_dir=ir_dir)
+    separate.Separator("htdemucs_6s", device="CPU", model_dir=ir_dir)
+    assert calls == [
+        ("htdemucs_core.xml", "GPU", {"INFERENCE_PRECISION_HINT": "f32"}),
+        ("htdemucs_6s_core.xml", "CPU", {}),
+    ]
+
+
+def test_notes_orders_unnamed_outputs_by_tf_index():
+    note = np.full((1, 4, 88), 0.1, dtype=np.float32)
+    onset = np.full((1, 4, 88), 0.2, dtype=np.float32)
+    contour = np.zeros((1, 4, 264), dtype=np.float32)
+    ports = [
+        _FakePort((1, 4, 88), "StatefulPartitionedCall:2"),
+        _FakePort((1, 4, 88), "StatefulPartitionedCall:1"),
+        _FakePort((1, 4, 264), "StatefulPartitionedCall:0"),
+    ]
+    compiled = _FakeCompiled([], ports, lambda f: [])
+    frames, onsets, _ = notes._extract_posteriors(
+        compiled, {ports[0]: onset, ports[1]: note, ports[2]: contour}
+    )
+    assert frames[0, 0] == pytest.approx(0.1)
+    assert onsets[0, 0] == pytest.approx(0.2)
+
+
+def test_notes_unnamed_output_port_does_not_raise():
+    class _Nameless:
+        @property
+        def any_name(self):
+            raise RuntimeError("Attempt to get a name for a Tensor without names")
+
+    assert notes._port_name(_Nameless()) == ""

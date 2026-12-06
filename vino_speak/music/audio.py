@@ -67,12 +67,12 @@ def resample(samples: np.ndarray, orig_sr: int, target_sr: int) -> np.ndarray:
         from scipy.signal import resample_poly
     except ImportError as error:
         raise MusicDependencyError(MISSING_MUSIC_EXTRA) from error
-    np = _require_numpy()
+    import numpy as np
+
     divisor = math.gcd(orig_sr, target_sr)
     up = target_sr // divisor
     down = orig_sr // divisor
-    out = resample_poly(samples, up, down, axis=-1)
-    return np.asarray(out, dtype=np.float32)
+    return np.asarray(resample_poly(samples, up, down, axis=-1), dtype=np.float32)
 
 
 def slice_region(

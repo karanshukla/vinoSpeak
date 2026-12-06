@@ -41,6 +41,7 @@ MODELS: dict[str, tuple[tuple[str, ...], str]] = {
 
 def _ir_candidates(model_name: str) -> tuple[str, ...]:
     return (
+        f"{model_name}_core.xml",
         f"{model_name}.xml",
         f"{model_name}/openvino_model.xml",
         f"{model_name}/model.xml",
@@ -50,12 +51,6 @@ def _ir_candidates(model_name: str) -> tuple[str, ...]:
 
 
 Progress = Callable[[int, int], None]
-
-
-def _np() -> Any:
-    import numpy as np
-
-    return np
 
 
 def _static_segment_samples(compiled: Any, fallback: int) -> int:
@@ -68,13 +63,20 @@ def _static_segment_samples(compiled: Any, fallback: int) -> int:
 
 
 def _triangular_weight(length: int, power: float = 1.0) -> np.ndarray:
-    np = _np()
+    import numpy as np
+
     half = length // 2
     ramp_up = np.arange(1, half + 1, dtype=np.float32)
     ramp_down = np.arange(length - half, 0, -1, dtype=np.float32)
     weight = np.concatenate((ramp_up, ramp_down))
     weight = (weight / float(np.max(weight))) ** power
     return np.asarray(weight, dtype=np.float32)
+
+
+def _compile_config(device: str) -> dict[str, str]:
+    """GPU defaults to fp16, which wrecks HTDemucs's output (pinned by
+    `test_music_engines.py::test_separator_compiles_gpu_in_f32`)."""
+    return {"INFERENCE_PRECISION_HINT": "f32"} if device.upper().startswith("GPU") else {}
 
 
 class Separator:
@@ -106,14 +108,15 @@ class Separator:
         )
         ir_path = find_ir(resolved_dir, _ir_candidates(model_name))
         core = open_core(device)
-        self._compiled = core.compile_model(str(ir_path), device)
+        self._compiled = core.compile_model(str(ir_path), device, _compile_config(device))
         self._dual_input = len(self._compiled.inputs) >= 2
         fallback_samples = round(segment_s * SAMPLE_RATE)
         self.segment_samples = _static_segment_samples(self._compiled, fallback_samples)
 
     def _run_segment(self, segment: np.ndarray) -> np.ndarray:
         """Run one `(2, segment_samples)` stereo chunk through OpenVINO + NumPy iSTFT."""
-        numpy = _np()
+        import numpy
+
         batch_wave = segment[numpy.newaxis, :, :].astype(numpy.float32, copy=False)
         if not self._dual_input:
             raw = self._compiled([batch_wave])
@@ -157,7 +160,8 @@ class Separator:
         """Separate a stereo `(2, N)` float32 mix into `{stem_name: (2, N)}` arrays."""
         if not 0.0 <= overlap < 1.0:
             raise ValueError(f"Overlap must be in [0, 1), got {overlap}.")
-        np = _np()
+        import numpy as np
+
         arr = np.asarray(mix, dtype=np.float32)
         if arr.ndim != 2 or arr.shape[0] != 2:
             raise ValueError(f"Expected stereo audio (2, N), got shape {arr.shape}.")
