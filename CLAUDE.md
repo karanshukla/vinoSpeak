@@ -61,7 +61,7 @@ uv run poe check                              # ruff, format --check, mypy (stri
 
 ## Things that are easy to get wrong
 
-- **OpenVINO is pinned exactly** (`openvino==2026.4.1`, `openvino-genai==2026.4.1.0`),
+- **OpenVINO is pinned exactly** (`openvino==2026.5.0`, `openvino-genai==2026.5.0.0`),
   matching vinoPop's `requirements-ai.txt` and vinoWhisper's `uv.lock`. Two
   programs on one NPU must not run different releases. Bump all three together.
 - **ovfetch is advisory.** vinoSpeak uses OpenVINO GenAI from pip, not ONNX
