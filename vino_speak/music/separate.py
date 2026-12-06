@@ -128,15 +128,16 @@ class Separator:
             elif arr.ndim == 5:
                 spec_out = arr[0]
 
-        if wave_out is None and spec_out is None:
-            raise RuntimeError("HTDemucs IR returned neither waveform (4-D) nor spectrogram (5-D).")
-        total: np.ndarray | None = wave_out
         if spec_out is not None:
             freq_complex = channels_to_complex(spec_out)
             freq_wave = htdemucs_ispec(freq_complex, segment.shape[-1])
-            total = freq_wave if total is None else total + freq_wave
-        assert total is not None
-        return numpy.asarray(total, dtype=numpy.float32)
+            return numpy.asarray(
+                freq_wave if wave_out is None else wave_out + freq_wave,
+                dtype=numpy.float32,
+            )
+        if wave_out is not None:
+            return numpy.asarray(wave_out, dtype=numpy.float32)
+        raise RuntimeError("HTDemucs IR returned neither waveform (4-D) nor spectrogram (5-D).")
 
     def separate_array(
         self,
