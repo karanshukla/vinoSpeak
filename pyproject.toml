@@ -40,6 +40,14 @@ dependencies = [
     "soundfile>=0.12.1",
 ]
 
+[project.optional-dependencies]
+# Stem separation (HTDemucs on OpenVINO + numpy STFT) and note/pitch transcription.
+# Stays free of PyTorch and TensorFlow; basic-pitch note creation is vendored.
+music = [
+    "librosa>=0.10.2",
+    "scipy>=1.13.0",
+]
+
 [project.urls]
 Homepage = "https://github.com/karanshukla/vinoSpeak"
 Repository = "https://github.com/karanshukla/vinoSpeak"

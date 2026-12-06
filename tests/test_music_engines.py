@@ -1,0 +1,467 @@
+from __future__ import annotations
+
+import builtins
+import sys
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+
+import numpy as np
+import pytest
+
+from vino_speak import ovfetch
+from vino_speak.music import (
+    MusicDependencyError,
+    audio,
+    check,
+    midi,
+    models,
+    notes,
+    pitch,
+    separate,
+    slow,
+)
+
+
+class _FakeDim:
+    def __init__(self, val: int | None):
+        self._val = val
+        self.is_static = val is not None
+
+    def get_length(self) -> int:
+        assert self._val is not None
+        return self._val
+
+
+class _FakePort:
+    def __init__(self, shape: tuple[int | None, ...], name: str = ""):
+        self._shape = [_FakeDim(v) for v in shape]
+        self.any_name = name
+
+    def get_partial_shape(self):
+        return self._shape
+
+
+class _FakeCompiled:
+    def __init__(self, inputs: list[_FakePort], outputs: list[_FakePort], fn):
+        self.inputs = inputs
+        self.outputs = outputs
+        self._fn = fn
+
+    def output(self, idx: int):
+        return self.outputs[idx]
+
+    def __call__(self, feed):
+        vals = self._fn(feed)
+        return {self.outputs[i]: vals[i] for i in range(len(vals))}
+
+
+def _fake_soundfile_module(monkeypatch, stereo_data=None, sr=44100, fail_read=False):
+    written: list[tuple[Path, np.ndarray, int, int]] = []
+
+    class _SF:
+        def __init__(self, path, mode, samplerate, channels, subtype, format):
+            self.path = Path(path)
+            self.samplerate = samplerate
+            self.channels = channels
+            self._buf: list[np.ndarray] = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            arr = np.concatenate(self._buf, axis=0) if self._buf else np.zeros((0,))
+            self.path.write_bytes(b"RIFF")
+            written.append((self.path, arr, self.samplerate, self.channels))
+
+        def write(self, data):
+            self._buf.append(np.array(data))
+
+    def _read(path, dtype="float32", always_2d=True):
+        if fail_read:
+            raise RuntimeError("unsupported format")
+        data = stereo_data if stereo_data is not None else np.ones((sr, 2), dtype=np.float32) * 0.25
+        return data, sr
+
+    mod = ModuleType("soundfile")
+    mod.SoundFile = _SF  # type: ignore[attr-defined]
+    mod.read = _read  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "soundfile", mod)
+    return written
+
+
+# ── models.py ────────────────────────────────────────────────────────────────
+
+
+def test_models_cache_and_find_ir(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    assert models.music_cache_dir() == tmp_path / "vinospeak" / "music"
+    assert models.compile_cache_dir() == tmp_path / "vinospeak" / "music" / "ov-cache"
+    assert models.default_model_dir("htdemucs") == tmp_path / "vinospeak" / "music" / "htdemucs"
+
+    d = tmp_path / "ir"
+    d.mkdir()
+    (d / "custom.xml").write_text("<net/>")
+    assert models.find_ir(d, ("htdemucs.xml",)) == d / "custom.xml"
+
+    (d / "htdemucs.xml").write_text("<net/>")
+    assert models.find_ir(d, ("htdemucs.xml",)) == d / "htdemucs.xml"
+
+    with pytest.raises(FileNotFoundError):
+        models.find_ir(d, ("missing.xml",))
+
+
+def test_ensure_music_model_uses_existing_or_downloads(monkeypatch, tmp_path):
+    local = tmp_path / "local"
+    local.mkdir()
+    (local / "m.xml").write_text("<net/>")
+    assert models.ensure_music_model("m", "org/m", model_dir=local) == local
+
+    dest = tmp_path / "dl"
+    fake_hub = ModuleType("huggingface_hub")
+
+    def fake_dl(repo_id, revision, local_dir, allow_patterns):
+        Path(local_dir, "m.xml").write_text("<net/>")
+
+    fake_hub.snapshot_download = fake_dl  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "huggingface_hub", fake_hub)
+    assert models.ensure_music_model("m", "org/m", model_dir=dest) == dest
+
+    empty = tmp_path / "empty"
+    fake_hub.snapshot_download = lambda **kw: None  # type: ignore[attr-defined]
+    with pytest.raises(RuntimeError, match="no OpenVINO"):
+        models.ensure_music_model("m", "org/m", model_dir=empty)
+
+
+def test_open_core_preloads_on_npu_only(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    preloaded = []
+    monkeypatch.setattr(ovfetch, "preload", lambda: preloaded.append(True))
+
+    props = {}
+
+    class _Core:
+        def set_property(self, p):
+            props.update(p)
+
+    ov = ModuleType("openvino")
+    ov.Core = _Core  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "openvino", ov)
+
+    models.open_core("GPU")
+    assert preloaded == []
+    assert "CACHE_DIR" in props
+
+    models.open_core("NPU")
+    assert preloaded == [True]
+
+
+# ── audio.py ─────────────────────────────────────────────────────────────────
+
+
+def test_audio_load_slice_and_save(monkeypatch, tmp_path):
+    src = tmp_path / "clip.wav"
+    src.write_bytes(b"RIFF")
+    mono_src = np.linspace(-0.5, 0.5, 44100, dtype=np.float32)[:, None]
+    written = _fake_soundfile_module(monkeypatch, stereo_data=mono_src, sr=44100)
+
+    stereo, sr = audio.load_audio(src, stereo=True, start=0.1, end=0.6)
+    assert sr == 44100
+    assert stereo.shape == (2, 22050)
+
+    mono, _ = audio.load_audio(src, mono=True)
+    assert mono.shape == (44100,)
+
+    out_wav = tmp_path / "out.wav"
+    audio.save_audio(out_wav, stereo, 44100)
+    assert out_wav.is_file()
+    assert written[-1][3] == 2
+
+    out_mono = tmp_path / "out_mono.wav"
+    audio.save_audio(out_mono, mono, 44100)
+    assert written[-1][3] == 1
+
+    with pytest.raises(ValueError, match="1-D or 2-D"):
+        audio.save_audio(out_mono, np.zeros((1, 2, 3), dtype=np.float32), 44100)
+
+
+def test_audio_validation_and_ffmpeg_fallback(monkeypatch, tmp_path):
+    with pytest.raises(FileNotFoundError):
+        audio.load_audio(tmp_path / "nope.wav")
+
+    src = tmp_path / "clip.m4a"
+    src.write_bytes(b"fake")
+    with pytest.raises(ValueError, match="both mono and stereo"):
+        audio.load_audio(src, mono=True, stereo=True)
+
+    _fake_soundfile_module(monkeypatch, fail_read=True)
+    pcm = np.zeros(200, dtype=np.float32).tobytes()
+    monkeypatch.setattr(audio.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(
+        audio.subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(returncode=0, stdout=pcm, stderr=b""),
+    )
+    arr, sr = audio.load_audio(src, target_sr=22050, mono=True)
+    assert sr == 22050 and arr.shape == (200,)
+
+    monkeypatch.setattr(audio.shutil, "which", lambda _: None)
+    with pytest.raises(RuntimeError, match="ffmpeg is not on PATH"):
+        audio.load_audio(src, mono=True)
+
+
+def test_slice_region_validation():
+    x = np.zeros((2, 100), dtype=np.float32)
+    with pytest.raises(ValueError):
+        audio.slice_region(x, 100, start=-1.0)
+    with pytest.raises(ValueError):
+        audio.slice_region(x, 100, end=0.0)
+    with pytest.raises(ValueError):
+        audio.slice_region(x, 100, start=0.5, end=0.2)
+    with pytest.raises(ValueError, match="empty"):
+        audio.slice_region(x, 100, start=5.0)
+
+
+# ── separate.py ──────────────────────────────────────────────────────────────
+
+
+def test_separator_dual_input_and_file_save(monkeypatch, tmp_path):
+    ir_dir = tmp_path / "htdemucs"
+    ir_dir.mkdir()
+    (ir_dir / "htdemucs.xml").write_text("<net/>")
+
+    seg_len = 2048
+    compiled = _FakeCompiled(
+        inputs=[_FakePort((1, 2, seg_len)), _FakePort((1, 4, 2048, 2))],
+        outputs=[_FakePort((1, 4, 2, seg_len)), _FakePort((1, 4, 4, 2048, 2))],
+        fn=lambda feed: [
+            np.repeat(feed[0][:, np.newaxis, :, :], 4, axis=1) * 0.5,
+            np.repeat(feed[1][:, np.newaxis, :, :, :], 4, axis=1) * 0.5,
+        ],
+    )
+
+    class _Core:
+        def compile_model(self, path, device):
+            return compiled
+
+    monkeypatch.setattr(separate, "open_core", lambda device: _Core())
+    _fake_soundfile_module(
+        monkeypatch,
+        stereo_data=np.ones((3000, 2), dtype=np.float32) * 0.2,
+        sr=44100,
+    )
+
+    src = tmp_path / "song.wav"
+    src.write_bytes(b"RIFF")
+    out_dir = tmp_path / "stems"
+    progress: list[tuple[int, int]] = []
+    written = separate.separate_file(
+        src,
+        out_dir,
+        stems=["vocals", "drums"],
+        model_dir=ir_dir,
+        on_progress=lambda d, t: progress.append((d, t)),
+    )
+    assert set(written) == {"vocals", "drums"}
+    assert all(p.is_file() for p in written.values())
+    assert progress and progress[-1][0] == progress[-1][1]
+
+
+def test_separator_single_input_npu_warning_and_errors(monkeypatch, tmp_path, capsys):
+    ir_dir = tmp_path / "htdemucs"
+    ir_dir.mkdir()
+    (ir_dir / "htdemucs.xml").write_text("<net/>")
+
+    compiled = _FakeCompiled(
+        inputs=[_FakePort((1, 2, 512))],
+        outputs=[_FakePort((1, 4, 2, 512))],
+        fn=lambda feed: [np.repeat(feed[0][:, np.newaxis, :, :], 4, axis=1)],
+    )
+
+    class _Core:
+        def compile_model(self, path, device):
+            return compiled
+
+    monkeypatch.setattr(separate, "open_core", lambda device: _Core())
+
+    with pytest.raises(ValueError, match="Unknown separation model"):
+        separate.Separator("unknown")
+
+    sep = separate.Separator("htdemucs", device="NPU", model_dir=ir_dir)
+    assert "NPU" in capsys.readouterr().err
+    out = sep.separate_array(np.ones((2, 400), dtype=np.float32))
+    assert set(out) == set(separate.STEMS_4)
+    assert out["vocals"].shape == (2, 400)
+
+    with pytest.raises(ValueError, match="Overlap"):
+        sep.separate_array(np.ones((2, 400), dtype=np.float32), overlap=1.0)
+    with pytest.raises(ValueError, match="stereo"):
+        sep.separate_array(np.ones((1, 400), dtype=np.float32))
+    with pytest.raises(ValueError, match="Unknown stem"):
+        separate.separate_file(tmp_path / "x.wav", tmp_path, stems=["banjo"])
+
+
+# ── notes.py ─────────────────────────────────────────────────────────────────
+
+
+def test_notes_split_frontend_cpu_and_backbone_npu(monkeypatch, tmp_path):
+    ir_dir = tmp_path / "bp"
+    ir_dir.mkdir()
+    (ir_dir / "frontend.xml").write_text("<net/>")
+    (ir_dir / "backbone.xml").write_text("<net/>")
+
+    compiled_devices: list[tuple[str, str]] = []
+
+    def _fe_fn(feed):
+        return [np.zeros((1, 172, 264, 1), dtype=np.float32)]
+
+    def _bb_fn(feed):
+        frames = np.zeros((1, 172, 88), dtype=np.float32)
+        onsets = np.zeros((1, 172, 88), dtype=np.float32)
+        contours = np.zeros((1, 172, 264), dtype=np.float32)
+        onsets[0, 30, 48] = 0.95
+        frames[0, 30:70, 48] = 0.9
+        return [frames, onsets, contours]
+
+    fe = _FakeCompiled([_FakePort((1, 43844, 1))], [_FakePort((1, 172, 264, 1))], _fe_fn)
+    bb = _FakeCompiled(
+        [_FakePort((1, 172, 264, 1))],
+        [
+            _FakePort((1, 172, 88), "note"),
+            _FakePort((1, 172, 88), "onset"),
+            _FakePort((1, 172, 264), "contour"),
+        ],
+        _bb_fn,
+    )
+
+    class _Core:
+        def compile_model(self, path, device):
+            compiled_devices.append((Path(path).name, device))
+            return fe if "frontend" in path else bb
+
+    monkeypatch.setattr(notes, "open_core", lambda device: _Core())
+    _fake_soundfile_module(
+        monkeypatch,
+        stereo_data=np.zeros((22050 * 2, 1), dtype=np.float32),
+        sr=22050,
+    )
+
+    src = tmp_path / "guitar.wav"
+    src.write_bytes(b"RIFF")
+    out_mid = tmp_path / "guitar.mid"
+    detected = notes.transcribe_notes(src, output_midi=out_mid, device="NPU", model_dir=ir_dir)
+
+    assert compiled_devices == [("frontend.xml", "CPU"), ("backbone.xml", "NPU")]
+    assert [n.pitch for n in detected] == [69]
+    assert out_mid.is_file()
+    assert [n.pitch for n in midi.read_midi(out_mid)] == [69]
+
+
+# ── pitch.py ─────────────────────────────────────────────────────────────────
+
+
+def test_pitch_parse_segment_and_track(monkeypatch, tmp_path):
+    assert pitch.parse_frequency("440") == pytest.approx(440.0)
+    assert pitch.parse_frequency("A4") == pytest.approx(440.0)
+    with pytest.raises(ValueError):
+        pitch.parse_frequency("-5")
+
+    f0 = np.array([np.nan] * 5 + [440.0] * 15 + [523.25] * 15 + [np.nan] * 5, dtype=np.float64)
+    voiced = ~np.isnan(f0)
+    segmented = pitch.segment_f0(f0, voiced, sample_rate=22050, hop_length=256, min_duration_s=0.05)
+    assert [n.pitch for n in segmented] == [69, 72]
+
+    fake_librosa = ModuleType("librosa")
+    fake_librosa.pyin = lambda y, fmin, fmax, sr, hop_length: (f0, voiced, np.ones_like(f0))  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "librosa", fake_librosa)
+    _fake_soundfile_module(
+        monkeypatch,
+        stereo_data=np.zeros((22050, 1), dtype=np.float32),
+        sr=22050,
+    )
+
+    src = tmp_path / "vocals.wav"
+    src.write_bytes(b"RIFF")
+    out_mid = tmp_path / "vocals.mid"
+    got = pitch.track_pitch(src, output_midi=out_mid)
+    assert [n.pitch for n in got] == [69, 72]
+    assert out_mid.is_file()
+
+    with pytest.raises(ValueError):
+        pitch.track_pitch(src, fmin=500.0, fmax=100.0)
+
+
+def test_pitch_missing_librosa_raises_music_dependency_error(monkeypatch):
+    real_import = builtins.__import__
+
+    def _block(name, *args, **kwargs):
+        if name == "librosa":
+            raise ImportError("no librosa")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.delitem(sys.modules, "librosa", raising=False)
+    monkeypatch.setattr(builtins, "__import__", _block)
+    with pytest.raises(MusicDependencyError, match=r"vinospeak\[music\]"):
+        pitch._require_librosa()
+
+
+# ── check.py ─────────────────────────────────────────────────────────────────
+
+
+def test_check_renders_original_midi_and_mix(monkeypatch, tmp_path):
+    sr = 8000
+    orig = np.sin(np.linspace(0, 20, sr, dtype=np.float32))
+    seq = [midi.Note(start=0.1, end=0.5, pitch=69, velocity=100)]
+    rendered = check.build_check_audio(orig, seq, sr, gap_s=0.25)
+    # 3 sections of sr samples + 2 gaps of 0.25 * sr samples
+    assert len(rendered) == 3 * sr + 2 * round(0.25 * sr)
+
+    _fake_soundfile_module(monkeypatch, stereo_data=orig[:, None], sr=sr)
+    audio_path = tmp_path / "clip.wav"
+    audio_path.write_bytes(b"RIFF")
+    midi_path = tmp_path / "clip.mid"
+    midi.write_midi(midi_path, seq)
+    out_path = tmp_path / "clip_check.wav"
+
+    dest = check.render_check(audio_path, midi_path, out_path, start=0.0, end=0.8)
+    assert dest == out_path and out_path.is_file()
+
+    with pytest.raises(FileNotFoundError):
+        check.render_check(audio_path, tmp_path / "missing.mid", out_path)
+
+
+# ── slow.py ──────────────────────────────────────────────────────────────────
+
+
+def test_slow_atempo_filter_and_subprocess(monkeypatch, tmp_path):
+    assert slow.atempo_filter(0.75) == "atempo=0.75"
+    assert slow.atempo_filter(0.25) == "atempo=0.5,atempo=0.5"
+    assert slow.atempo_filter(4.0) == "atempo=2.0,atempo=2"
+    with pytest.raises(ValueError):
+        slow.atempo_filter(0.0)
+
+    src = tmp_path / "riff.wav"
+    src.write_bytes(b"RIFF")
+    out = tmp_path / "riff_slow.wav"
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(slow.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+
+    def _run(cmd, capture_output, check):
+        seen.append(cmd)
+        return SimpleNamespace(returncode=0, stderr=b"")
+
+    monkeypatch.setattr(slow.subprocess, "run", _run)
+    assert slow.slow_audio(src, out, speed=0.5, start=1.0, end=5.0) == out
+    assert "-ss" in seen[0] and "-to" in seen[0] and "atempo=0.5" in seen[0]
+
+    monkeypatch.setattr(
+        slow.subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(returncode=1, stderr=b"boom"),
+    )
+    with pytest.raises(RuntimeError, match="boom"):
+        slow.slow_audio(src, out)
+
+    monkeypatch.setattr(slow.shutil, "which", lambda _: None)
+    with pytest.raises(RuntimeError, match="ffmpeg"):
+        slow.slow_audio(src, out)
