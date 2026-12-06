@@ -38,8 +38,19 @@ OVERLAP_FRAMES = 30
 OVERLAP_SAMPLES = OVERLAP_FRAMES * FFT_HOP
 HOP_SAMPLES = AUDIO_N_SAMPLES - OVERLAP_SAMPLES
 
-_FRONTEND_CANDIDATES = ("frontend.xml", "cqt.xml", "basic_pitch_frontend.xml")
-_BACKBONE_CANDIDATES = ("backbone.xml", "basic_pitch_backbone.xml", "openvino_model.xml")
+_FRONTEND_CANDIDATES = (
+    "frontend.xml",
+    "cqt.xml",
+    "basic_pitch_frontend.xml",
+    "frontend/openvino_model.xml",
+    "cqt/openvino_model.xml",
+)
+_BACKBONE_CANDIDATES = (
+    "backbone.xml",
+    "basic_pitch_backbone.xml",
+    "backbone/openvino_model.xml",
+    "openvino_model.xml",
+)
 
 Progress = Callable[[int, int], None]
 

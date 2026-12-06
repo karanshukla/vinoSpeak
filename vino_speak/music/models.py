@@ -9,8 +9,7 @@ from typing import Any
 from .. import model, ovfetch
 
 BASIC_PITCH_REPO_ID = "arankays/basic-pitch-npu-ov"
-HTDEMUCS_4S_REPO_ID = "arankays/htdemucs-ov"
-HTDEMUCS_6S_REPO_ID = "arankays/htdemucs-6s-ov"
+HTDEMUCS_REPO_ID = "arankays/htdemucs-ov"
 
 
 def music_cache_dir() -> Path:
@@ -28,7 +27,7 @@ def default_model_dir(name: str) -> Path:
 
 
 def _has_ir(directory: Path) -> bool:
-    return directory.is_dir() and any(directory.glob("*.xml"))
+    return directory.is_dir() and any(directory.rglob("*.xml"))
 
 
 def ensure_music_model(
@@ -55,7 +54,7 @@ def ensure_music_model(
         repo_id=repo_id,
         revision=revision,
         local_dir=str(target),
-        allow_patterns=["*.xml", "*.bin", "*.json"],
+        allow_patterns=["*.xml", "*.bin", "*.json", "**/*.xml", "**/*.bin", "**/*.json"],
     )
     if not _has_ir(target):
         raise RuntimeError(f"Downloaded {repo_id} into {target}, but found no OpenVINO .xml files.")
@@ -63,12 +62,12 @@ def ensure_music_model(
 
 
 def find_ir(directory: Path, candidates: Sequence[str]) -> Path:
-    """Locate an OpenVINO `.xml` model file in `directory`."""
+    """Locate an OpenVINO `.xml` model file in `directory` (flat or nested)."""
     for name in candidates:
         path = directory / name
         if path.is_file():
             return path
-    xmls = sorted(directory.glob("*.xml"))
+    xmls = sorted(directory.rglob("*.xml"))
     if len(xmls) == 1:
         return xmls[0]
     wanted = ", ".join(candidates)

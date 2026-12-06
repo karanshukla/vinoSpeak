@@ -14,8 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from .audio import load_audio, save_audio
 from .models import (
-    HTDEMUCS_4S_REPO_ID,
-    HTDEMUCS_6S_REPO_ID,
+    HTDEMUCS_REPO_ID,
     ensure_music_model,
     find_ir,
     open_core,
@@ -35,11 +34,20 @@ STEMS_4 = ("drums", "bass", "other", "vocals")
 STEMS_6 = ("drums", "bass", "other", "vocals", "guitar", "piano")
 
 MODELS: dict[str, tuple[tuple[str, ...], str]] = {
-    "htdemucs": (STEMS_4, HTDEMUCS_4S_REPO_ID),
-    "htdemucs_6s": (STEMS_6, HTDEMUCS_6S_REPO_ID),
+    "htdemucs": (STEMS_4, HTDEMUCS_REPO_ID),
+    "htdemucs_6s": (STEMS_6, HTDEMUCS_REPO_ID),
 }
 
-_IR_CANDIDATES = ("htdemucs.xml", "openvino_model.xml", "model.xml")
+
+def _ir_candidates(model_name: str) -> tuple[str, ...]:
+    return (
+        f"{model_name}.xml",
+        f"{model_name}/openvino_model.xml",
+        f"{model_name}/model.xml",
+        "openvino_model.xml",
+        "model.xml",
+    )
+
 
 Progress = Callable[[int, int], None]
 
@@ -92,11 +100,11 @@ class Separator:
         self.model_name = model_name
         self.stems, default_repo = MODELS[model_name]
         resolved_dir = ensure_music_model(
-            model_name,
+            "htdemucs-ov",
             repo_id or default_repo,
             model_dir=model_dir,
         )
-        ir_path = find_ir(resolved_dir, _IR_CANDIDATES)
+        ir_path = find_ir(resolved_dir, _ir_candidates(model_name))
         core = open_core(device)
         self._compiled = core.compile_model(str(ir_path), device)
         self._dual_input = len(self._compiled.inputs) >= 2
