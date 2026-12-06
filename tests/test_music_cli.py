@@ -87,3 +87,19 @@ def test_music_cli_reports_errors_and_ctrl_c(monkeypatch, capsys, tmp_path):
     with pytest.raises(SystemExit) as exit_info:
         cli.main(["slow", str(tmp_path / "riff.wav")])
     assert exit_info.value.code == 130
+
+
+@pytest.mark.parametrize("word", ["separate", "notes", "pitch", "check", "slow"])
+def test_double_dash_speaks_a_subcommand_word(monkeypatch, word):
+    spoken: list[str] = []
+    monkeypatch.setattr(cli, "speak", lambda text, **kwargs: spoken.append(text))
+    monkeypatch.setattr(cli, "synthesize", lambda *args, **kwargs: pytest.fail("wrote a file"))
+    cli.main(["--", word])
+    assert spoken == [word]
+
+
+def test_a_subcommand_word_inside_a_sentence_is_spoken(monkeypatch):
+    spoken: list[str] = []
+    monkeypatch.setattr(cli, "speak", lambda text, **kwargs: spoken.append(text))
+    cli.main(["check the oven"])
+    assert spoken == ["check the oven"]

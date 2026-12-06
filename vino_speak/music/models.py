@@ -10,6 +10,8 @@ from .. import model, ovfetch
 
 BASIC_PITCH_REPO_ID = "arankays/basic-pitch-npu-ov"
 HTDEMUCS_REPO_ID = "arankays/htdemucs-ov"
+BASIC_PITCH_PINS = Path(__file__).resolve().parent / "basic_pitch_pins.json"
+HTDEMUCS_PINS = Path(__file__).resolve().parent / "htdemucs_pins.json"
 
 
 def music_cache_dir() -> Path:
@@ -30,34 +32,21 @@ def _has_ir(directory: Path) -> bool:
     return directory.is_dir() and any(directory.rglob("*.xml"))
 
 
-def ensure_music_model(
-    name: str,
-    repo_id: str,
-    *,
-    model_dir: Path | None = None,
-    revision: str | None = None,
-) -> Path:
-    """Return a directory holding OpenVINO IRs for `name`, downloading from Hub if needed.
+def ensure_music_model(name: str, pins_path: Path, *, model_dir: Path | None = None) -> Path:
+    """Return a directory holding the IRs for `name`.
 
-    A caller-supplied `model_dir` that already contains `.xml` files is used as-is.
+    A `model_dir` that already holds `.xml` files is used as it is, like
+    `--model-dir` for Kokoro. Otherwise the pinned revision is downloaded and
+    every file checked against `pins_path`.
     """
+    if model_dir is not None and _has_ir(model_dir):
+        return model_dir
     target = model_dir if model_dir is not None else default_model_dir(name)
-    if _has_ir(target):
-        return target
-    try:
-        from huggingface_hub import snapshot_download
-    except ImportError as error:
-        raise RuntimeError(f"huggingface-hub is required to download {name}.") from error
-
-    target.mkdir(parents=True, exist_ok=True)
-    snapshot_download(
-        repo_id=repo_id,
-        revision=revision,
-        local_dir=str(target),
-        allow_patterns=["*.xml", "*.bin", "*.json", "**/*.xml", "**/*.bin", "**/*.json"],
-    )
-    if not _has_ir(target):
-        raise RuntimeError(f"Downloaded {repo_id} into {target}, but found no OpenVINO .xml files.")
+    pins = model.load_pins(pins_path)
+    if all((target / filename).is_file() for filename in pins.files):
+        model.check_pinned(target, pins)
+    else:
+        model.download_pinned(target, pins, name)
     return target
 
 

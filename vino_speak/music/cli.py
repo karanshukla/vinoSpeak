@@ -11,7 +11,6 @@ from pathlib import Path
 from . import MusicDependencyError, check, notes, pitch, separate, slow
 from .audio import SUPPORTED_FORMATS
 from .midi import Note
-from .models import BASIC_PITCH_REPO_ID
 
 
 def _add_region_args(sub: argparse.ArgumentParser) -> None:
@@ -59,7 +58,6 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"OpenVINO device (default: {separate.DEFAULT_DEVICE}; NPU is not recommended).",
     )
     sep.add_argument("--model-dir", type=Path, help="Local directory with HTDemucs OpenVINO IRs.")
-    sep.add_argument("--repo-id", help="Override the Hugging Face repository for the HTDemucs IRs.")
     sep.add_argument(
         "--overlap",
         type=float,
@@ -80,11 +78,6 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"OpenVINO device for the backbone (default: {notes.DEFAULT_DEVICE}; front end always runs on CPU).",
     )
     nt.add_argument("--model-dir", type=Path, help="Local directory with Basic Pitch OpenVINO IRs.")
-    nt.add_argument(
-        "--repo-id",
-        default=BASIC_PITCH_REPO_ID,
-        help=f"Hugging Face repo for Basic Pitch IRs (default: {BASIC_PITCH_REPO_ID}).",
-    )
     nt.add_argument(
         "--onset-threshold",
         type=float,
@@ -219,7 +212,6 @@ def _run_separate(args: argparse.Namespace) -> None:
         audio_format=args.format,
         device=args.device,
         model_dir=args.model_dir,
-        repo_id=args.repo_id,
         overlap=args.overlap,
         start=args.start,
         end=args.end,
@@ -237,7 +229,6 @@ def _run_notes(args: argparse.Namespace) -> None:
         output_midi=args.output,
         device=args.device,
         model_dir=args.model_dir,
-        repo_id=args.repo_id,
         onset_threshold=args.onset_threshold,
         frame_threshold=args.frame_threshold,
         min_note_length_ms=args.min_note_length,

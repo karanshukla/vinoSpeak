@@ -217,6 +217,31 @@ By default the server binds only to `127.0.0.1`. To bind to another address, set
 `VINOSPEAK_API_KEY` and send `Authorization: Bearer <key>` on every request; see
 [SECURITY.md](../SECURITY.md).
 
+## Music
+
+Install the optional extra (`uv tool install --python 3.14 'vinospeak[music]'`)
+for five subcommands. None of them needs PyTorch or TensorFlow.
+
+```bash
+vinospeak separate song.mp3              # drums, bass, other, vocals into song_stems/ (GPU)
+vinospeak separate song.mp3 --model htdemucs_6s --stems guitar,piano
+vinospeak notes bass.wav -o bass.mid     # polyphonic notes with Basic Pitch (NPU)
+vinospeak pitch vocal.wav                # one melody line with pYIN (CPU), E1 and up by default
+vinospeak slow solo.wav --speed 0.5      # same pitch, half speed (needs ffmpeg)
+vinospeak check solo.wav mine.mid        # the clip, your MIDI, then both together
+```
+
+`separate` defaults to the GPU: the HTDemucs network did not finish compiling for
+the NPU. `--start` and `--end` limit any of them to part of the file.
+
+The first word picks the subcommand, so `vinospeak check` runs `check`. To speak
+one of these five words, put `--` before it: `vinospeak -- check`. A sentence
+that starts with one (`vinospeak "check the oven"`) is spoken as usual.
+
+The HTDemucs and Basic Pitch models are downloaded on first use to
+`~/.cache/vinospeak/music/`, at a pinned commit, and verified the same way as the
+Kokoro model. `--model-dir` takes a directory of your own IRs and uses it as-is.
+
 ## The model on disk
 
 The Kokoro model is fetched from Hugging Face at a pinned commit and every file

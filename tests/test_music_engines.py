@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import builtins
+import json
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -8,7 +9,7 @@ from types import ModuleType, SimpleNamespace
 import numpy as np
 import pytest
 
-from vino_speak import ovfetch
+from vino_speak import model, ovfetch
 from vino_speak.music import (
     MusicDependencyError,
     audio,
@@ -110,26 +111,73 @@ def test_models_cache_and_find_ir(monkeypatch, tmp_path):
         models.find_ir(d, ("missing.xml",))
 
 
-def test_ensure_music_model_uses_existing_or_downloads(monkeypatch, tmp_path):
+def _pins_file(tmp_path, content: bytes):
+    import hashlib
+
+    path = tmp_path / "pins.json"
+    path.write_text(
+        json.dumps(
+            {
+                "model_id": "org/m",
+                "revision": "abc123",
+                "files": {
+                    "m.xml": {"sha256": hashlib.sha256(content).hexdigest(), "size": len(content)}
+                },
+            }
+        )
+    )
+    return path
+
+
+def test_ensure_music_model_trusts_a_model_dir_with_irs(tmp_path):
     local = tmp_path / "local"
     local.mkdir()
-    (local / "m.xml").write_text("<net/>")
-    assert models.ensure_music_model("m", "org/m", model_dir=local) == local
+    (local / "custom.xml").write_text("<anything/>")
+    assert models.ensure_music_model("m", tmp_path / "unread.json", model_dir=local) == local
 
-    dest = tmp_path / "dl"
-    fake_hub = ModuleType("huggingface_hub")
+
+def test_ensure_music_model_downloads_the_pinned_revision(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    pins = _pins_file(tmp_path, b"<net/>")
+    calls = []
 
     def fake_dl(repo_id, revision, local_dir, allow_patterns):
-        Path(local_dir, "m.xml").write_text("<net/>")
+        calls.append((repo_id, revision, allow_patterns))
+        Path(local_dir, "m.xml").write_bytes(b"<net/>")
 
+    fake_hub = ModuleType("huggingface_hub")
     fake_hub.snapshot_download = fake_dl  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "huggingface_hub", fake_hub)
-    assert models.ensure_music_model("m", "org/m", model_dir=dest) == dest
 
-    empty = tmp_path / "empty"
-    fake_hub.snapshot_download = lambda **kw: None  # type: ignore[attr-defined]
-    with pytest.raises(RuntimeError, match="no OpenVINO"):
-        models.ensure_music_model("m", "org/m", model_dir=empty)
+    target = models.ensure_music_model("m", pins)
+    assert target == models.default_model_dir("m")
+    assert calls == [("org/m", "abc123", ["m.xml"])]
+    assert models.ensure_music_model("m", pins) == target
+    assert len(calls) == 1
+
+
+def test_ensure_music_model_rejects_a_cache_that_isnt_the_pins(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    target = models.default_model_dir("m")
+    target.mkdir(parents=True)
+    (target / "m.xml").write_bytes(b"<tampered/>")
+    with pytest.raises(model.ModelIntegrityError, match="not the pinned revision"):
+        models.ensure_music_model("m", _pins_file(tmp_path, b"<net/>"))
+
+
+def test_music_pins_are_the_files_the_code_loads():
+    for path, names in (
+        (
+            models.HTDEMUCS_PINS,
+            separate._ir_candidates("htdemucs")[:1] + separate._ir_candidates("htdemucs_6s")[:1],
+        ),
+        (models.BASIC_PITCH_PINS, ("basic_pitch_frontend.xml", "basic_pitch_backbone.xml")),
+    ):
+        pinned = model.load_pins(path).files
+        for name in names:
+            assert name in pinned
+            assert name.replace(".xml", ".bin") in pinned
+        assert not any(name.startswith("split/") for name in pinned)
 
 
 def test_open_core_preloads_on_npu_only(monkeypatch, tmp_path):

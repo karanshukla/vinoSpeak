@@ -225,6 +225,12 @@ def _download(model_dir: Path, pins: Pins, what: str = "the Kokoro model") -> No
     _stamp(model_dir, pins)
 
 
+def check_pinned(model_dir: Path, pins: Pins) -> None:
+    """Raise ModelIntegrityError unless model_dir holds `pins`, hashing it the
+    first time and comparing sizes after that, as the Kokoro model is."""
+    _check_against_pins(model_dir, pins)
+
+
 def download_pinned(model_dir: Path, pins: Pins, what: str) -> None:
     """Download `pins` into model_dir and verify every file, as the Kokoro
     model is (vinoSpeak's translation model uses it)."""

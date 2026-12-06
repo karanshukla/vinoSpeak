@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from .audio import load_audio
 from .midi import Note, write_midi
-from .models import BASIC_PITCH_REPO_ID, ensure_music_model, find_ir, open_core
+from .models import BASIC_PITCH_PINS, ensure_music_model, find_ir, open_core
 from .note_creation import (
     ANNOT_N_FRAMES,
     ANNOTATIONS_N_SEMITONES,
@@ -150,9 +150,8 @@ class NoteTranscriber:
         *,
         device: str = DEFAULT_DEVICE,
         model_dir: Path | None = None,
-        repo_id: str = BASIC_PITCH_REPO_ID,
     ) -> None:
-        resolved = ensure_music_model("basic-pitch-npu-ov", repo_id, model_dir=model_dir)
+        resolved = ensure_music_model("basic-pitch-npu-ov", BASIC_PITCH_PINS, model_dir=model_dir)
         core = open_core(device)
 
         try:
@@ -219,7 +218,6 @@ def transcribe_notes(
     output_midi: Path | None = None,
     device: str = DEFAULT_DEVICE,
     model_dir: Path | None = None,
-    repo_id: str = BASIC_PITCH_REPO_ID,
     onset_threshold: float = DEFAULT_ONSET_THRESHOLD,
     frame_threshold: float = DEFAULT_FRAME_THRESHOLD,
     min_note_length_ms: float = DEFAULT_MIN_NOTE_LENGTH_MS,
@@ -231,7 +229,7 @@ def transcribe_notes(
 ) -> list[Note]:
     """Transcribe polyphonic notes from `input_path` and optionally save MIDI."""
     audio, _ = load_audio(input_path, target_sr=AUDIO_SAMPLE_RATE, mono=True, start=start, end=end)
-    transcriber = NoteTranscriber(device=device, model_dir=model_dir, repo_id=repo_id)
+    transcriber = NoteTranscriber(device=device, model_dir=model_dir)
     frames, onsets, contours = transcriber.predict(audio, on_progress=on_progress)
     notes = output_to_notes_polyphonic(
         frames,

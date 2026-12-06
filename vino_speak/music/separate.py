@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from .audio import load_audio, save_audio
 from .models import (
-    HTDEMUCS_REPO_ID,
+    HTDEMUCS_PINS,
     ensure_music_model,
     find_ir,
     open_core,
@@ -33,9 +33,9 @@ DEFAULT_OVERLAP = 0.25
 STEMS_4 = ("drums", "bass", "other", "vocals")
 STEMS_6 = ("drums", "bass", "other", "vocals", "guitar", "piano")
 
-MODELS: dict[str, tuple[tuple[str, ...], str]] = {
-    "htdemucs": (STEMS_4, HTDEMUCS_REPO_ID),
-    "htdemucs_6s": (STEMS_6, HTDEMUCS_REPO_ID),
+MODELS: dict[str, tuple[str, ...]] = {
+    "htdemucs": STEMS_4,
+    "htdemucs_6s": STEMS_6,
 }
 
 
@@ -88,7 +88,6 @@ class Separator:
         *,
         device: str = DEFAULT_DEVICE,
         model_dir: Path | None = None,
-        repo_id: str | None = None,
         segment_s: float = DEFAULT_SEGMENT_S,
     ) -> None:
         if model_name not in MODELS:
@@ -100,12 +99,8 @@ class Separator:
                 file=sys.stderr,
             )
         self.model_name = model_name
-        self.stems, default_repo = MODELS[model_name]
-        resolved_dir = ensure_music_model(
-            "htdemucs-ov",
-            repo_id or default_repo,
-            model_dir=model_dir,
-        )
+        self.stems = MODELS[model_name]
+        resolved_dir = ensure_music_model("htdemucs-ov", HTDEMUCS_PINS, model_dir=model_dir)
         ir_path = find_ir(resolved_dir, _ir_candidates(model_name))
         core = open_core(device)
         self._compiled = core.compile_model(str(ir_path), device, _compile_config(device))
@@ -211,7 +206,6 @@ def separate_file(
     audio_format: str = ".wav",
     device: str = DEFAULT_DEVICE,
     model_dir: Path | None = None,
-    repo_id: str | None = None,
     overlap: float = DEFAULT_OVERLAP,
     start: float | None = None,
     end: float | None = None,
@@ -219,7 +213,7 @@ def separate_file(
 ) -> dict[str, Path]:
     """Separate `input_path` into stem audio files inside `output_dir`."""
     suffix = audio_format if audio_format.startswith(".") else f".{audio_format}"
-    available_stems = MODELS.get(model_name, ((), ""))[0]
+    available_stems = MODELS.get(model_name, ())
     if stems is not None:
         unknown = [s for s in stems if s not in available_stems]
         if unknown:
@@ -232,7 +226,6 @@ def separate_file(
         model_name,
         device=device,
         model_dir=model_dir,
-        repo_id=repo_id,
     )
     separated = separator.separate_array(mix, overlap=overlap, on_progress=on_progress)
     wanted = set(stems) if stems is not None else set(separated)
