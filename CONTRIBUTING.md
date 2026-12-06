@@ -79,6 +79,9 @@ OpenVINO releases. Update all three repositories together, then run
 `vinospeak-doctor` on an NPU machine to verify whether `ovfetch` still considers
 the new version within your driver's supported range.
 
+The OpenVINO Watch workflow (`.github/workflows/openvino-watch.yml`) checks
+PyPI every Monday and opens an issue when a newer `openvino` is out.
+
 ## Embedding in another Python program
 
 ```python

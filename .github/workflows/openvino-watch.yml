@@ -1,0 +1,48 @@
+name: OpenVINO Watch
+
+# Runtime dependencies are bumped by hand (dependabot.yml), so this only opens
+# an issue when PyPI has an openvino newer than the pin. One watcher for all
+# three vino apps: they bump together.
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Compare the pin with PyPI
+        id: compare
+        run: echo "latest=$(python3 scripts/openvino_watch.py)" >> "$GITHUB_OUTPUT"
+
+      - name: Open an issue unless one is open already
+        if: steps.compare.outputs.latest != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.compare.outputs.latest }}
+        run: |
+          title="OpenVINO $LATEST is out: bump vinoSpeak, vinoWhisper and vinoPop together"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "\"OpenVINO $LATEST is out\" in:title" --json number --jq length)
+          if [ "$open" != "0" ]; then
+            echo "already tracked"
+            exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "PyPI has openvino $LATEST, newer than the pin in \`pyproject.toml\`.
+
+          No CI runner has an NPU, so this is a hand bump (CONTRIBUTING.md, \"Updating OpenVINO\"):
+
+          - [ ] vinoSpeak: \`openvino\` and \`openvino-genai\` in \`pyproject.toml\`, \`uv lock\`, then speech on the NPU
+          - [ ] vinoWhisper: floors and \`uv lock\`, then a fresh NPU export re-pinned with \`scripts/update_digests.py\`
+          - [ ] vinoPop: \`requirements-ai.txt\` and the \`ai\` extra, with the vinospeak release that carries the new pin
+          - [ ] Release all three"
