@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "generated_by": "scripts/update_pins.py, generated data, do not edit by hand",
+  "model_id": "arankays/htdemucs-ov",
+  "revision": "529824d64bf9519e6df57b8f415c709d001c784d",
+  "recorded": "2026-12-06",
+  "files": {
+    "LICENSE": {
+      "sha256": "cf9b17822d1fcd4ff32ccbe14183386fb3adf6f2ff92dc184130823f7fc28173",
+      "size": 1087
+    },
+    "htdemucs_6s_core.bin": {
+      "sha256": "9b72bc9ee924aef46b1e61ed6fd2c366379b6ae6972c3f16add0e13bfd4c5ee6",
+      "size": 54830864
+    },
+    "htdemucs_6s_core.xml": {
+      "sha256": "64c0611e8591a9aa918b393a169ce0891f713b10cff35b9479e4ba925aba4950",
+      "size": 1411946
+    },
+    "htdemucs_core.bin": {
+      "sha256": "ab90910dce9e9eb47f3bd652ab668a4a78bf0c6611188aabb1f09baa9e60e9b0",
+      "size": 83969840
+    },
+    "htdemucs_core.xml": {
+      "sha256": "30baa4ef04c7ecabc8f4b7c133a02a24dccd130acbd17e9c28a6e7edccbd3854",
+      "size": 1441106
+    }
+  }
+}

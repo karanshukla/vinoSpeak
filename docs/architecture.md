@@ -399,3 +399,36 @@ The transcript heading (`"Recorded on 27 October 2026"`) uses a hardcoded
 English month list in `session.py` rather than `calendar.month_name`, because
 host applications that embed vinoSpeak (such as vinoPop) may set a non-English
 process locale, which would feed a localized month name into an English voice.
+
+## Music
+
+`vinospeak[music]` runs two networks that were exported for OpenVINO by
+[arankays](https://huggingface.co/arankays): HTDemucs for stems and Basic Pitch for
+notes. Both pin files come from `scripts/update_pins.py --model ...`. HTDemucs's
+`split/` encoder, transformer and decoder IRs are left out because nothing loads
+them; the HTDemucs hashes match the ones in the model's README.
+
+HTDemucs's complex STFT cannot cross into OpenVINO, so the IR holds only the
+network, and `stft.py` does the spectrogram and the masking in NumPy. The
+network takes the spectrogram as channels `[Re c0, Im c0, Re c1, Im c1]`, as
+demucs's `_magnitude` does. Packing it as `[Re, Im]` per frequency bin instead
+gave stems 0.3 dB (drums) and 3.8 dB (melody) from the truth on a test mix,
+against 15 and 24 dB packed correctly. On the GPU the network has to run in
+f32: at the GPU's default fp16 the same mix came out at -8 dB.
+
+The Basic Pitch backbone's outputs have no names, only TensorFlow's
+`StatefulPartitionedCall:0/1/2`, numbered in key order (contour, note, onset).
+The IR lists them as 2, 1, 0, so going by position swaps onsets and frames, and
+that transcribed nothing.
+
+Measured 2026-12-06 on the Wildcat Lake laptop:
+
+| Run | Result |
+|---|---|
+| `separate`, 3 min 36 s song, GPU | 48 s, 1.1 GB peak RSS |
+| `separate`, 57 s five-track mix (kick, snare, hats, bass, pad), GPU | drums 17.7 dB, bass 21.6 dB, other 13.9 dB SDR against the source tracks |
+| `notes`, 15 s bass line, NPU | 0.71 s; every note matched an FFT of the track |
+
+`pitch` started with a C2 floor. pYIN then reported A1 and F1 on that bass line
+as C2, so the floor is E1, a bass guitar's open low string.
+

@@ -36,6 +36,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vinospeak",
         description="Synthesize speech with Kokoro-82M INT8 on an OpenVINO device.",
+        epilog="Optional music subcommands (vinospeak[music]): separate, notes, pitch, check, slow. "
+        "Run 'vinospeak <subcommand> --help' for options. "
+        "To speak one of those words, put -- before it: vinospeak -- check.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("text", nargs="?", help="Text to synthesize.")
@@ -413,8 +416,16 @@ def translate_and_read(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    from .music import SUBCOMMANDS
+
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw and raw[0] in SUBCOMMANDS:
+        from .music import cli as music_cli
+
+        music_cli.main(raw)
+        return
     parser = build_parser()
-    arguments = parser.parse_args(argv)
+    arguments = parser.parse_args(raw)
     if arguments.list_voices:
         list_voices()
         return

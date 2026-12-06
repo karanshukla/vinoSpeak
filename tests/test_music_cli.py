@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+
+import pytest
+
+from vino_speak import cli
+from vino_speak.music import MusicDependencyError, check, midi, notes, pitch, separate, slow
+
+
+def test_importing_vino_speak_stays_free_of_music_deps():
+    code = (
+        "import sys, vino_speak; "
+        "loaded = [m for m in ('numpy', 'scipy', 'librosa', 'openvino', 'torch') if m in sys.modules]; "
+        "assert not loaded, loaded"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_cli_dispatches_separate(monkeypatch, capsys, tmp_path):
+    called = {}
+
+    def fake_sep(input_path, output_dir, **kwargs):
+        called["input"] = input_path
+        called["output_dir"] = output_dir
+        called["kwargs"] = kwargs
+        return {"vocals": output_dir / "vocals.wav"}
+
+    monkeypatch.setattr(separate, "separate_file", fake_sep)
+    cli.main(
+        ["separate", str(tmp_path / "song.mp3"), "--stems", "vocals", "--model", "htdemucs_6s"]
+    )
+    assert called["output_dir"] == tmp_path / "song_stems"
+    assert called["kwargs"]["stems"] == ["vocals"]
+    assert called["kwargs"]["model_name"] == "htdemucs_6s"
+    assert "vocals" in capsys.readouterr().out
+
+
+def test_cli_dispatches_notes_json_and_text(monkeypatch, capsys, tmp_path):
+    sample = [midi.Note(start=0.5, end=1.0, pitch=69, velocity=95)]
+    monkeypatch.setattr(notes, "transcribe_notes", lambda *a, **kw: sample)
+
+    cli.main(["notes", str(tmp_path / "riff.wav"), "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload == [{"start": 0.5, "end": 1.0, "pitch": 69, "name": "A4", "velocity": 95}]
+
+    cli.main(["notes", str(tmp_path / "riff.wav"), "-o", str(tmp_path / "riff.mid")])
+    out = capsys.readouterr().out
+    assert "A4" in out and "saved to" in out
+
+
+def test_cli_dispatches_pitch(monkeypatch, capsys, tmp_path):
+    sample = [midi.Note(start=0.0, end=0.4, pitch=60, velocity=100)]
+    monkeypatch.setattr(pitch, "track_pitch", lambda *a, **kw: sample)
+    cli.main(["pitch", str(tmp_path / "vox.wav"), "--fmin", "C2", "--fmax", "C6"])
+    assert "C4" in capsys.readouterr().out
+
+
+def test_cli_dispatches_check(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(check, "render_check", lambda a, m, out, **kw: out)
+    cli.main(["check", str(tmp_path / "vox.wav"), str(tmp_path / "vox.mid")])
+    assert "vox_check.wav" in capsys.readouterr().out
+
+
+def test_cli_dispatches_slow(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(slow, "slow_audio", lambda inp, out, **kw: out)
+    cli.main(["slow", str(tmp_path / "riff.wav"), "--speed", "0.7"])
+    assert "riff_slow.wav" in capsys.readouterr().out
+
+
+def test_music_cli_reports_errors_and_ctrl_c(monkeypatch, capsys, tmp_path):
+    def missing(*a, **kw):
+        raise MusicDependencyError("install vinospeak[music]")
+
+    monkeypatch.setattr(pitch, "track_pitch", missing)
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["pitch", str(tmp_path / "vox.wav")])
+    assert exit_info.value.code == 2
+    assert "vinospeak[music]" in capsys.readouterr().err
+
+    def interrupted(*a, **kw):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(slow, "slow_audio", interrupted)
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["slow", str(tmp_path / "riff.wav")])
+    assert exit_info.value.code == 130
+
+
+@pytest.mark.parametrize("word", ["separate", "notes", "pitch", "check", "slow"])
+def test_double_dash_speaks_a_subcommand_word(monkeypatch, word):
+    spoken: list[str] = []
+    monkeypatch.setattr(cli, "speak", lambda text, **kwargs: spoken.append(text))
+    monkeypatch.setattr(cli, "synthesize", lambda *args, **kwargs: pytest.fail("wrote a file"))
+    cli.main(["--", word])
+    assert spoken == [word]
+
+
+def test_a_subcommand_word_inside_a_sentence_is_spoken(monkeypatch):
+    spoken: list[str] = []
+    monkeypatch.setattr(cli, "speak", lambda text, **kwargs: spoken.append(text))
+    cli.main(["check the oven"])
+    assert spoken == ["check the oven"]

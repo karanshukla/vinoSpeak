@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Regenerate vino_speak/model_pins.json for a Hugging Face revision.
+"""Regenerate a model's pins for a Hugging Face revision.
 
 Deliberately a script and not automatic: the diff is a list of hashes, and it
 is meant to be read in review.
 
-    python scripts/update_pins.py                # the repository's current head
-    python scripts/update_pins.py REVISION       # a specific commit
+    python scripts/update_pins.py                # Kokoro, the repository's current head
+    python scripts/update_pins.py REVISION       # Kokoro, a specific commit
+    python scripts/update_pins.py --model htdemucs [REVISION]
 
-Downloads the whole revision (~160 MB) to a scratch directory under
+--model is kokoro (vino_speak/model_pins.json), basic-pitch or htdemucs
+(vino_speak/music/*_pins.json). Downloads the pinned files of the revision
+(~160 MB for Kokoro, ~140 MB for HTDemucs) to a scratch directory under
 ~/.cache, hashes every file, and cross-checks the LFS files against the sha256
 the Hub API reports for them.
 """
@@ -26,25 +29,43 @@ sys.path.insert(0, str(ROOT))
 from huggingface_hub import HfApi, snapshot_download  # noqa: E402
 
 from vino_speak.model import MODEL_ID, PINS_PATH, sha256_file  # noqa: E402
+from vino_speak.music import models as music_models  # noqa: E402
 
 NOT_USED_BY_THE_PIPELINE = {".gitattributes", "README.md"}
 
+# model: (Hub repository, pins file, path prefixes the code never loads)
+TARGETS: dict[str, tuple[str, Path, tuple[str, ...]]] = {
+    "kokoro": (MODEL_ID, PINS_PATH, ()),
+    "basic-pitch": (music_models.BASIC_PITCH_REPO_ID, music_models.BASIC_PITCH_PINS, ()),
+    "htdemucs": (music_models.HTDEMUCS_REPO_ID, music_models.HTDEMUCS_PINS, ("split/",)),
+}
+
+
+def _used(path: str, skipped: tuple[str, ...]) -> bool:
+    return path not in NOT_USED_BY_THE_PIPELINE and not path.startswith(skipped)
+
 
 def main(argv: list[str]) -> int:
+    target = "kokoro"
+    if argv[:1] == ["--model"]:
+        if len(argv) < 2 or argv[1] not in TARGETS:
+            raise SystemExit(f"--model takes one of: {', '.join(TARGETS)}")
+        target, argv = argv[1], argv[2:]
+    model_id, pins_path, skipped = TARGETS[target]
     api = HfApi()
-    revision = argv[0] if argv else api.model_info(MODEL_ID).sha
+    revision = argv[0] if argv else api.model_info(model_id).sha
     if not revision:
-        raise SystemExit(f"The Hub reported no revision for {MODEL_ID}.")
+        raise SystemExit(f"The Hub reported no revision for {model_id}.")
     infos = {
         entry.path: entry
-        for entry in api.list_repo_tree(MODEL_ID, revision=revision, recursive=True)
-        if hasattr(entry, "size") and entry.path not in NOT_USED_BY_THE_PIPELINE
+        for entry in api.list_repo_tree(model_id, revision=revision, recursive=True)
+        if hasattr(entry, "size") and _used(entry.path, skipped)
     }
 
     scratch = Path.home() / ".cache" / "vinospeak" / "pin-scratch"
     shutil.rmtree(scratch, ignore_errors=True)
     snapshot_download(
-        repo_id=MODEL_ID,
+        repo_id=model_id,
         revision=revision,
         local_dir=str(scratch),
         allow_patterns=list(infos),
@@ -65,12 +86,12 @@ def main(argv: list[str]) -> int:
     record = {
         "schema": 1,
         "generated_by": "scripts/update_pins.py, generated data, do not edit by hand",
-        "model_id": MODEL_ID,
+        "model_id": model_id,
         "revision": revision,
         "recorded": date.today().isoformat(),
         "files": files,
     }
-    PINS_PATH.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    pins_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print(f"pinned {len(files)} files at {revision}")
     return 0
 
