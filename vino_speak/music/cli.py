@@ -114,7 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pt.add_argument("input", type=Path, help="Input audio file.")
     pt.add_argument("-o", "--output", type=Path, help="Write detected notes to a MIDI file (.mid).")
-    pt.add_argument("--fmin", default="C2", help="Minimum pitch in Hz or note name (default: C2).")
+    pt.add_argument("--fmin", default="E1", help="Minimum pitch in Hz or note name (default: E1).")
     pt.add_argument("--fmax", default="C7", help="Maximum pitch in Hz or note name (default: C7).")
     pt.add_argument(
         "--min-duration",
