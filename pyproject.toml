@@ -35,8 +35,8 @@ dependencies = [
     "espeakng-loader>=0.2.4",
     "huggingface-hub>=0.24.0",
     "numpy>=1.24.0",
-    "openvino==2026.4.1",
-    "openvino-genai==2026.4.1.0",
+    "openvino==2026.5.0",
+    "openvino-genai==2026.5.0.0",
     "soundfile>=0.12.1",
 ]
 
