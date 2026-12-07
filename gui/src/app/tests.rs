@@ -1860,7 +1860,7 @@ fn read_aloud_and_save_are_disabled_while_the_model_is_deleting() {
 #[test]
 fn separate_page_separates_stems_and_sends_solo_mute_gains() {
     let scratch = Scratch::new();
-    let mut h = notes_window(&scratch, "Read me.");
+    let mut h = window_sized(&scratch, FakeIndex::default(), 1000.0);
     h.get_by_role_and_label(Role::Tab, "Separate").click();
     wait_for(&mut h, "Separate stems");
 
@@ -1881,6 +1881,11 @@ fn separate_page_separates_stems_and_sends_solo_mute_gains() {
         std::thread::sleep(Duration::from_millis(10));
         h.step();
     }
+
+    h.get_by_role_and_label(Role::Button, "Play").click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Stop").click();
+    h.run();
 }
 
 #[test]
