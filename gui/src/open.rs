@@ -59,18 +59,19 @@ pub fn dialog() -> Result<Option<PathBuf>> {
 }
 
 /// Open an audio file for stem separation or note transcription.
-pub fn audio_dialog() -> Result<Option<PathBuf>> {
+pub fn audio_dialog(start_dir: Option<&Path>) -> Result<Option<PathBuf>> {
     let asked = async_io::block_on(async {
-        SelectedFiles::open_file()
+        let mut req = SelectedFiles::open_file()
             .title("Open audio file")
             .accept_label("Open")
             .modal(true)
             .multiple(false)
             .filter(audio_filter())
-            .filter(FileFilter::new("All files").glob("*"))
-            .send()
-            .await?
-            .response()
+            .filter(FileFilter::new("All files").glob("*"));
+        if let Some(dir) = start_dir {
+            req = req.current_folder::<&Path>(dir)?;
+        }
+        req.send().await?.response()
     });
     match asked {
         Ok(files) => Ok(files.uris().first().and_then(|u| file_uri_path(u.as_str()))),

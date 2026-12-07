@@ -143,6 +143,7 @@ class StemPlayer:
         self._wake = threading.Event()
         self._gains: dict[str, float] = {name: 1.0 for name in self._stems}
         self._volume = max(0.0, min(1.0, float(volume)))
+        self._loop = False
         self._pos = 0
         self._playing = False
         self._closed = False
@@ -209,6 +210,10 @@ class StemPlayer:
     def set_volume(self, volume: float) -> None:
         with self._lock:
             self._volume = max(0.0, min(1.0, float(volume)))
+
+    def set_loop(self, enabled: bool) -> None:
+        with self._lock:
+            self._loop = bool(enabled)
 
     def set_gains(self, gains: Mapping[str, float]) -> None:
         with self._lock:
@@ -286,8 +291,11 @@ class StemPlayer:
                         if self._closed or not self._playing or self._generation != gen:
                             break
                         if self._pos >= self.total_frames:
-                            finished_naturally = True
-                            break
+                            if self._loop and self.total_frames > 0:
+                                self._pos = 0
+                            else:
+                                finished_naturally = True
+                                break
                         start = self._pos
                         end = min(self.total_frames, start + slice_frames)
                         gains = dict(self._gains)
@@ -403,6 +411,8 @@ def serve_player(
                     mixer.seek(float(req["position"]))
                 elif op == "volume":
                     mixer.set_volume(float(req["volume"]))
+                elif op == "loop":
+                    mixer.set_loop(bool(req.get("enabled", False)))
                 elif op == "gains":
                     raw_gains = req.get("gains", {})
                     if not isinstance(raw_gains, dict):

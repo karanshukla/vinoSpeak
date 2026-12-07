@@ -214,6 +214,8 @@ pub struct App {
     separate: separate::SeparateState,
     /// Note transcription page state (`vinospeak notes` / `pitch`).
     transcribe: transcribe::TranscribeState,
+    /// Last directory an audio file was opened or dropped from.
+    last_audio_dir: Option<PathBuf>,
 }
 
 impl App {
@@ -324,6 +326,7 @@ impl App {
             media: None,
             separate: separate::SeparateState::default(),
             transcribe: transcribe::TranscribeState::default(),
+            last_audio_dir: None,
         }
     }
 
@@ -418,8 +421,40 @@ impl App {
             vino_ui::window::bar(root, inset, |ui| self.bar_title(ui), |_| {});
         }
         self.page(root, wide, bar, inset);
+        self.drop_overlay(ctx);
         self.save_choices(ctx);
         self.capture(ctx);
+    }
+
+    fn drop_overlay(&self, ctx: &egui::Context) {
+        if !ctx.input(|i| !i.raw.hovered_files.is_empty()) {
+            return;
+        }
+        let p = theme::palette(ctx);
+        let rect = ctx.content_rect().shrink(12.0);
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("drop-overlay"),
+        ));
+        painter.rect_filled(rect, 12.0, p.bg.gamma_multiply(0.86));
+        painter.rect_stroke(
+            rect,
+            12.0,
+            egui::Stroke::new(2.0_f32, p.accent),
+            egui::StrokeKind::Inside,
+        );
+        let label = match self.page {
+            Page::Separate => "Drop audio file to separate stems",
+            Page::Transcribe => "Drop audio file to transcribe notes",
+            _ => "Drop audio or document to open",
+        };
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            label,
+            egui::FontId::new(18.0, theme::bold()),
+            p.text,
+        );
     }
 
     /// The page's title up in the window's bar: the chosen file, Separate,
