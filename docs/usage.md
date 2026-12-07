@@ -223,7 +223,7 @@ Install the optional extra (`uv tool install --python 3.14 'vinospeak[music]'`)
 for six subcommands. None of them needs PyTorch or TensorFlow.
 
 ```bash
-vinospeak separate song.mp3              # drums, bass, other, vocals into song_stems/ (GPU)
+vinospeak separate song.mp3              # drums, bass, other, vocals into song_stems/ (NPU + GPU)
 vinospeak separate song.mp3 --model htdemucs_6s --stems guitar,piano
 vinospeak play song_stems/vocals.wav song_stems/drums.wav  # mix and play stems locally
 vinospeak notes bass.wav -o bass.mid     # polyphonic notes with Basic Pitch (NPU)
@@ -232,10 +232,10 @@ vinospeak slow solo.wav --speed 0.5      # same pitch, half speed (needs ffmpeg)
 vinospeak check solo.wav mine.mid        # the clip, your MIDI, then both together
 ```
 
-`separate` defaults to the GPU. `--device NPU` runs htdemucs's encoder and
-decoder on the NPU and its transformer, which the NPU can't compile, on the GPU
-(the CPU without one); on a whole song it takes about as long as the GPU.
-`htdemucs_6s` has no NPU split. `--start` and `--end` limit any of them to part
+`separate` runs htdemucs's encoder and decoder on the NPU and its transformer,
+which the NPU can't compile, on the GPU (the CPU without one); a whole song
+takes about as long as `--device GPU`. `htdemucs_6s` has no NPU split and runs
+on the GPU. `--start` and `--end` limit any of them to part
 of the file. Pass
 `--serve` to `play` for the JSON-line stem-mixing protocol used by the desktop
 GUI.

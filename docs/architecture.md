@@ -438,8 +438,9 @@ Measured 2026-12-07 on the Wildcat Lake laptop, OpenVINO 2026.5.0:
 | `separate`, 3 min 36 s song, on battery, after a 90 s cooldown | 60 s | 58 s |
 | Stems, NPU against GPU | 51 to 59 dB apart | |
 
-The per-segment lead didn't survive a whole song, so the GPU stays the default.
-Energy wasn't measured: RAPL is root-only and the battery run was cut short.
+The per-segment lead didn't survive a whole song. The NPU is the default anyway,
+for battery, as in the other vino apps, but energy wasn't measured (RAPL is
+root-only and the battery run was cut short), so that saving is unproven.
 The first measurement (2026-12-06, 1.22 s against 0.99 s per segment) and the
 scripts are in vinoTranscribe's `experiments/`.
 

@@ -1,9 +1,9 @@
 """Stem separation with HTDemucs / htdemucs_6s on OpenVINO without PyTorch.
 
 STFT, iSTFT and complex-as-channels (CaC) packing stay in NumPy (`stft.py`) so
-OpenVINO only runs the real-valued network. Defaults to the GPU. With
-`device="NPU"`, htdemucs runs as three pieces: encoder and decoder on the NPU,
-the cross-transformer (which doesn't compile for it) on the GPU.
+OpenVINO only runs the real-valued network. htdemucs defaults to the NPU as
+three pieces: encoder and decoder on the NPU, the cross-transformer (which
+doesn't compile for it) on the GPU. htdemucs_6s has no split and defaults to the GPU.
 """
 
 from __future__ import annotations
@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     import numpy as np
 
 SAMPLE_RATE = 44100
-DEFAULT_DEVICE = "GPU"
 DEFAULT_MODEL = "htdemucs"
 DEFAULT_SEGMENT_S = 7.8
 DEFAULT_OVERLAP = 0.25
@@ -81,6 +80,11 @@ def _compile_config(device: str) -> dict[str, str]:
     return {"INFERENCE_PRECISION_HINT": "f32"} if device.upper().startswith("GPU") else {}
 
 
+def default_device(model_name: str) -> str:
+    """NPU where the model has an encoder/transformer/decoder split, GPU otherwise."""
+    return "NPU" if model_name in SPLIT_MODELS else "GPU"
+
+
 def _transformer_device(core: Any) -> str:
     """The cross-transformer doesn't compile for the NPU; it goes to the GPU, or the CPU without one."""
     return "GPU" if any(d.startswith("GPU") for d in core.available_devices) else "CPU"
@@ -126,13 +130,14 @@ class Separator:
         self,
         model_name: str = DEFAULT_MODEL,
         *,
-        device: str = DEFAULT_DEVICE,
+        device: str | None = None,
         model_dir: Path | None = None,
         segment_s: float = DEFAULT_SEGMENT_S,
     ) -> None:
         if model_name not in MODELS:
             known = ", ".join(MODELS)
             raise ValueError(f"Unknown separation model {model_name!r}; choose from {known}.")
+        device = device or default_device(model_name)
         on_npu = device.upper() == "NPU"
         if on_npu and model_name not in SPLIT_MODELS:
             raise ValueError(
@@ -242,7 +247,7 @@ def separate_file(
     model_name: str = DEFAULT_MODEL,
     stems: Sequence[str] | None = None,
     audio_format: str = ".wav",
-    device: str = DEFAULT_DEVICE,
+    device: str | None = None,
     model_dir: Path | None = None,
     overlap: float = DEFAULT_OVERLAP,
     start: float | None = None,

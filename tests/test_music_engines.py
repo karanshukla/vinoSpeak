@@ -309,6 +309,7 @@ def test_separator_dual_input_and_file_save(monkeypatch, tmp_path):
         src,
         out_dir,
         stems=["vocals", "drums"],
+        device="GPU",
         model_dir=ir_dir,
         on_progress=lambda d, t: progress.append((d, t)),
     )
@@ -351,6 +352,11 @@ def test_separator_single_input_and_errors(monkeypatch, tmp_path):
         sep.separate_array(np.ones((1, 400), dtype=np.float32))
     with pytest.raises(ValueError, match="Unknown stem"):
         separate.separate_file(tmp_path / "x.wav", tmp_path, stems=["banjo"])
+
+
+def test_default_device_is_the_npu_only_where_there_is_a_split():
+    assert separate.default_device("htdemucs") == "NPU"
+    assert separate.default_device("htdemucs_6s") == "GPU"
 
 
 def _split_core(tmp_path, available_devices):
@@ -406,7 +412,7 @@ def test_split_separator_chains_the_pieces(monkeypatch, tmp_path):
     ir_dir, core, compiled, fed = _split_core(tmp_path, ["CPU", "GPU.0", "NPU"])
     monkeypatch.setattr(separate, "open_core", lambda device: core)
 
-    sep = separate.Separator("htdemucs", device="NPU", model_dir=ir_dir)
+    sep = separate.Separator("htdemucs", model_dir=ir_dir)
     out = sep.separate_array(np.ones((2, 1500), dtype=np.float32))
 
     assert compiled == [
