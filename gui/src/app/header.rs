@@ -12,7 +12,7 @@ use vino_ui::icons::Icon;
 use vino_ui::theme;
 use vino_ui::widgets;
 
-use super::{App, Page, settings};
+use super::{App, Page, separate, settings, transcribe};
 
 /// Between the search field and Open.
 const GAP: f32 = 8.0;
@@ -22,6 +22,8 @@ const GAP: f32 = 8.0;
 enum Tab {
     Files,
     Reading,
+    Separate,
+    Transcribe,
     Settings,
     About,
 }
@@ -72,6 +74,8 @@ impl App {
             let tabs = [
                 (Tab::Files, "Files", true),
                 (Tab::Reading, "Reading", self.selected.is_some()),
+                (Tab::Separate, separate::TITLE, true),
+                (Tab::Transcribe, transcribe::TITLE, true),
                 (Tab::Settings, settings::TITLE, true),
                 (Tab::About, vino_ui::about::TITLE, true),
             ];
@@ -84,11 +88,13 @@ impl App {
     }
 
     fn tab(&self) -> Tab {
-        if self.listing {
+        if self.listing && self.page == Page::Reader {
             return Tab::Files;
         }
         match self.page {
             Page::Reader => Tab::Reading,
+            Page::Separate => Tab::Separate,
+            Page::Transcribe => Tab::Transcribe,
             Page::Settings => Tab::Settings,
             Page::About => Tab::About,
         }
@@ -97,6 +103,8 @@ impl App {
     fn show_tab(&mut self, tab: Tab) {
         self.listing = tab == Tab::Files;
         match tab {
+            Tab::Separate => self.page = Page::Separate,
+            Tab::Transcribe => self.page = Page::Transcribe,
             Tab::Settings => self.open_settings(),
             Tab::About => self.open_about(),
             Tab::Files | Tab::Reading => self.page = Page::Reader,

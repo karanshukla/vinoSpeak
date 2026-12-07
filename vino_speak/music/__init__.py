@@ -6,7 +6,7 @@ huggingface_hub are imported only when a music command actually runs.
 
 from __future__ import annotations
 
-SUBCOMMANDS = ("separate", "notes", "pitch", "check", "slow")
+SUBCOMMANDS = ("separate", "notes", "pitch", "check", "slow", "play")
 
 MISSING_MUSIC_EXTRA = (
     "Music features require the optional extra. Install it with: pip install 'vinospeak[music]'"

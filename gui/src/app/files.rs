@@ -252,7 +252,16 @@ impl App {
                 .find(|path| !path.as_os_str().is_empty())
         });
         if let Some(path) = dropped.or_else(|| self.to_open.take()) {
-            self.open(ctx, path);
+            if self.page == super::Page::Transcribe && crate::open::is_audio_file(&path) {
+                self.set_transcribe_file(path);
+                self.listing = false;
+            } else if self.page == super::Page::Separate || crate::open::is_audio_file(&path) {
+                self.set_separate_file(path);
+                self.page = super::Page::Separate;
+                self.listing = false;
+            } else {
+                self.open(ctx, path);
+            }
         }
     }
 

@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import MusicDependencyError, check, notes, pitch, separate, slow
+from . import MusicDependencyError, check, notes, pitch, play, separate, slow
 from .audio import SUPPORTED_FORMATS
 from .midi import Note
 
@@ -64,6 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=separate.DEFAULT_OVERLAP,
         help=f"Segment overlap fraction in [0, 1) (default: {separate.DEFAULT_OVERLAP}).",
     )
+    sep.add_argument("--json", action="store_true", dest="as_json", help="Print stems as JSON.")
     _add_region_args(sep)
 
     nt = subparsers.add_parser(
@@ -163,6 +164,32 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_region_args(sl)
 
+    pl = subparsers.add_parser(
+        "play",
+        help="Play and mix one or more audio files or separated stems.",
+    )
+    pl.add_argument(
+        "inputs",
+        nargs="+",
+        help="Audio file paths, or NAME=PATH pairs for named stems.",
+    )
+    pl.add_argument(
+        "--audio-device",
+        help="Audio output device: PipeWire/PulseAudio sink name or ALSA device.",
+    )
+    pl.add_argument(
+        "--volume",
+        type=float,
+        default=1.0,
+        help="Initial playback volume between 0.0 and 1.0 (default: 1.0).",
+    )
+    pl.add_argument(
+        "--serve",
+        action="store_true",
+        help="Accept JSON-line play/pause/seek/gains/export commands on stdin (used by the GUI).",
+    )
+    _add_region_args(pl)
+
     return parser
 
 
@@ -190,7 +217,17 @@ def _print_notes(detected: Sequence[Note], *, as_json: bool, output: Path | None
     print(summary)
 
 
-def _progress(label: str) -> separate.Progress | None:
+def _progress(label: str, *, as_json: bool = False) -> separate.Progress | None:
+    if as_json:
+
+        def report_json(done: int, total: int) -> None:
+            print(
+                json.dumps({"event": "progress", "done": done, "total": total}),
+                file=sys.stderr,
+                flush=True,
+            )
+
+        return report_json
     if not sys.stderr.isatty():
         return None
 
@@ -215,8 +252,16 @@ def _run_separate(args: argparse.Namespace) -> None:
         overlap=args.overlap,
         start=args.start,
         end=args.end,
-        on_progress=_progress("Separating"),
+        on_progress=_progress("Separating", as_json=args.as_json),
     )
+    if args.as_json:
+        payload = {
+            "model": args.model,
+            "output_dir": str(output_dir),
+            "stems": {stem: str(path) for stem, path in written.items()},
+        }
+        print(json.dumps(payload, indent=2))
+        return
     for stem, path in written.items():
         print(f"{stem:<8} {path}")
 
@@ -236,7 +281,7 @@ def _run_notes(args: argparse.Namespace) -> None:
         max_freq=max_freq,
         start=args.start,
         end=args.end,
-        on_progress=_progress("Transcribing"),
+        on_progress=_progress("Transcribing", as_json=args.as_json),
     )
     _print_notes(detected, as_json=args.as_json, output=args.output)
 
@@ -283,6 +328,26 @@ def _run_slow(args: argparse.Namespace) -> None:
     print(f"Slowed audio saved to {dest}")
 
 
+def _run_play(args: argparse.Namespace) -> None:
+    inputs = play.parse_stem_specs(args.inputs)
+    if args.serve:
+        play.serve_player(
+            inputs,
+            audio_device=args.audio_device,
+            volume=args.volume,
+            start=args.start,
+            end=args.end,
+        )
+        return
+    play.play_once(
+        inputs,
+        audio_device=args.audio_device,
+        volume=args.volume,
+        start=args.start,
+        end=args.end,
+    )
+
+
 def main(argv: Sequence[str]) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -292,6 +357,7 @@ def main(argv: Sequence[str]) -> None:
         "pitch": _run_pitch,
         "check": _run_check,
         "slow": _run_slow,
+        "play": _run_play,
     }
     try:
         handlers[args.command](args)

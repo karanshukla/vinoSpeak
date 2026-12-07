@@ -8,7 +8,7 @@ use vino_ui::icons::Icon;
 use vino_ui::theme;
 use vino_ui::widgets::{self, Edge};
 
-use super::{App, Page, settings};
+use super::{App, Page, separate, settings, transcribe};
 
 /// Wider than vino-ui's sidebar of pages: this one lists files by name.
 const WIDTH: f32 = 300.0;
@@ -33,9 +33,13 @@ impl App {
                     .show(ui, |ui| self.foot_nav(ui));
                 ui.spacing_mut().item_spacing.y = 2.0;
                 self.brand(ui);
-                ui.add_space(14.0);
-                self.search_row(ui);
-                self.results(ui);
+                ui.add_space(12.0);
+                self.mode_nav(ui);
+                if !matches!(self.page, Page::Separate | Page::Transcribe) {
+                    ui.add_space(10.0);
+                    self.search_row(ui);
+                    self.results(ui);
+                }
                 widgets::panel_rule(ui, Edge::Left);
             });
     }
@@ -48,7 +52,7 @@ impl App {
                     ui,
                     Some(vino_ui::logo::speak),
                     "vinoSpeak",
-                    "Local text-to-speech",
+                    "Local audio & speech",
                 );
             })
             .response
@@ -60,6 +64,24 @@ impl App {
                 egui::Rect::from_x_y_ranges(clip.x_range(), clip.top()..=brand.bottom()),
                 "brand",
             );
+        }
+    }
+
+    /// Top-level audio modes: Read (TTS), Separate (stems), Transcribe (notes).
+    fn mode_nav(&mut self, ui: &mut egui::Ui) {
+        a11y::tab_list(ui, "Audio modes");
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let modes = [
+            (Page::Reader, Icon::Speaker, "Read"),
+            (Page::Separate, Icon::Sliders, separate::TITLE),
+            (Page::Transcribe, Icon::Index, transcribe::TITLE),
+        ];
+        for (page, icon, title) in modes {
+            let shown = self.page == page;
+            if widgets::nav_item(ui, icon, title, title, shown, None).clicked() {
+                self.page = page;
+                self.listing = false;
+            }
         }
     }
 

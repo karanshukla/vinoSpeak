@@ -46,6 +46,30 @@ if [ "$1" = "--delete-model" ]; then
     echo "Deleted the model and its compiled cache (2 MB)."
     exit 0
 fi
+if [ "$1" = "separate" ]; then
+    echo '{"event": "progress", "done": 1, "total": 2}' >&2
+    echo '{"event": "progress", "done": 2, "total": 2}' >&2
+    mkdir -p "$dir/stems"
+    : > "$dir/stems/drums.wav"
+    : > "$dir/stems/vocals.wav"
+    printf '{"model":"htdemucs","output_dir":"%s/stems","stems":{"drums":"%s/stems/drums.wav","vocals":"%s/stems/vocals.wav"}}\n' "$dir" "$dir" "$dir"
+    exit 0
+fi
+if [ "$1" = "notes" ] || [ "$1" = "pitch" ]; then
+    echo '{"event": "progress", "done": 1, "total": 1}' >&2
+    echo '[{"start":0.25,"end":0.75,"pitch":69,"name":"A4","velocity":96}]'
+    exit 0
+fi
+if [ "$1" = "play" ]; then
+    echo '{"event": "ready", "duration": 12.0, "stems": ["drums", "vocals"]}'
+    while read -r line; do
+        printf '%s\n' "$line" >> "$dir/calls"
+        case "$line" in
+        *'"op":"quit"'*) exit 0 ;;
+        esac
+    done
+    exit 0
+fi
 if [ "$1" = "--http" ]; then
     [ -f "$dir/fail-http" ] && { echo "vinospeak: error: [Errno 98] Address already in use" >&2; exit 2; }
     echo "vinoSpeak is serving OpenAI's speech API at http://127.0.0.1:$2/v1 (model loaded in 0.1 s). Ctrl+C stops it." >&2
@@ -1831,4 +1855,47 @@ fn read_aloud_and_save_are_disabled_while_the_model_is_deleting() {
             .accesskit_node()
             .is_disabled()
     );
+}
+
+#[test]
+fn separate_page_separates_stems_and_sends_solo_mute_gains() {
+    let scratch = Scratch::new();
+    let mut h = notes_window(&scratch, "Read me.");
+    h.get_by_role_and_label(Role::Tab, "Separate").click();
+    wait_for(&mut h, "Separate stems");
+
+    let song = scratch.file("song.mp3", "").path;
+    h.state_mut().set_separate_file(song);
+    h.run();
+
+    h.get_by_role_and_label(Role::Button, "Separate stems")
+        .click();
+    wait_for(&mut h, "Drums");
+    assert!(shows(&h, "Vocals"));
+
+    h.query_all_by_label("Solo").next().unwrap().click();
+    h.run();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !scratch.read("calls").contains(r#""op":"gains""#) {
+        assert!(Instant::now() < deadline, "expected gains op in calls");
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+    }
+}
+
+#[test]
+fn transcribe_page_detects_notes_and_shows_note_names() {
+    let scratch = Scratch::new();
+    let mut h = notes_window(&scratch, "Read me.");
+    h.get_by_role_and_label(Role::Tab, "Transcribe").click();
+    wait_for(&mut h, "Transcribe");
+
+    let riff = scratch.file("riff.wav", "").path;
+    h.state_mut().set_transcribe_file(riff);
+    h.run();
+
+    h.get_by_role_and_label(Role::Button, "Transcribe").click();
+    wait_for(&mut h, "A4");
+    assert!(shows(&h, "1 note detected"));
+    assert!(h.query_by_label("Export MIDI…").is_some());
 }

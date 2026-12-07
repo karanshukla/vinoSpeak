@@ -33,10 +33,12 @@ mod reader;
 mod reading;
 mod results;
 mod save;
+mod separate;
 mod settings;
 mod sidebar;
 #[cfg(test)]
 mod tests;
+mod transcribe;
 mod translation;
 mod volume;
 
@@ -68,6 +70,11 @@ enum Reply {
     Recent(Vec<Hit>, Option<String>),
     /// The file the desktop's file dialog chose, or why there is none.
     Opened(anyhow::Result<Option<PathBuf>>),
+    /// An audio file chosen for Separate or Transcribe.
+    OpenedAudio {
+        for_page: Page,
+        chosen: anyhow::Result<Option<PathBuf>>,
+    },
     /// The preview for the `previewed` it was asked for.
     Preview(u64, anyhow::Result<String>),
     /// What `vinospeak --delete-model` said.
@@ -76,6 +83,21 @@ enum Reply {
     Translation(anyhow::Result<String>),
     /// Where the desktop's save dialog said to save the speech.
     SaveTo(anyhow::Result<Option<PathBuf>>),
+    /// Progress and completion of `vinospeak separate`.
+    SeparateProgress(u64, usize, usize),
+    Separated(u64, anyhow::Result<crate::music::SeparateResult>),
+    /// Save dialog targets for Separate mix / individual stem exports.
+    ExportMixTo(anyhow::Result<Option<PathBuf>>),
+    ExportStemTo(String, PathBuf, anyhow::Result<Option<PathBuf>>),
+    /// Progress and completion of `vinospeak notes` / `pitch`.
+    TranscribeProgress(u64, usize, usize),
+    Transcribed(
+        u64,
+        Option<PathBuf>,
+        anyhow::Result<Vec<crate::music::DetectedNote>>,
+    ),
+    /// Save dialog target for MIDI export.
+    ExportMidiTo(anyhow::Result<Option<PathBuf>>),
 }
 
 /// What the page beside the sidebar shows.
@@ -83,6 +105,8 @@ enum Reply {
 pub(crate) enum Page {
     /// The chosen file, or the other apps until one is picked.
     Reader,
+    Separate,
+    Transcribe,
     Settings,
     About,
 }
@@ -181,6 +205,10 @@ pub struct App {
     api_state: api::ApiState,
     /// The window as a media player on the session bus, and what it is asked.
     media: Option<(crate::mpris::Media, mpsc::Receiver<crate::mpris::Command>)>,
+    /// Stem separation page state (`vinospeak separate` + `play --serve`).
+    separate: separate::SeparateState,
+    /// Note transcription page state (`vinospeak notes` / `pitch`).
+    transcribe: transcribe::TranscribeState,
 }
 
 impl App {
@@ -289,6 +317,8 @@ impl App {
             api: None,
             api_state: api::ApiState::Off,
             media: None,
+            separate: separate::SeparateState::default(),
+            transcribe: transcribe::TranscribeState::default(),
         }
     }
 
@@ -307,10 +337,42 @@ impl App {
                 Reply::Results(generation, hits) => self.on_results(ctx, generation, hits),
                 Reply::Recent(recent, missing) => self.on_recent(ctx, recent, missing),
                 Reply::Opened(chosen) => self.on_opened(ctx, chosen),
+                Reply::OpenedAudio { for_page, chosen } => match chosen {
+                    Ok(Some(path)) => match for_page {
+                        Page::Separate => self.set_separate_file(path),
+                        Page::Transcribe => self.set_transcribe_file(path),
+                        _ => {}
+                    },
+                    Ok(None) => {}
+                    Err(err) => match for_page {
+                        Page::Separate => {
+                            self.separate.error =
+                                Some(format!("Couldn't open file dialog: {err:#}"))
+                        }
+                        Page::Transcribe => {
+                            self.transcribe.error =
+                                Some(format!("Couldn't open file dialog: {err:#}"))
+                        }
+                        _ => {}
+                    },
+                },
                 Reply::Preview(previewed, text) => self.on_preview(ctx, previewed, text),
                 Reply::Deleted(said) => self.on_deleted(said),
                 Reply::Translation(said) => self.on_translation(said),
                 Reply::SaveTo(chosen) => self.on_save_to(ctx, chosen),
+                Reply::SeparateProgress(generation, done, total) => {
+                    self.on_separate_progress(generation, done, total);
+                }
+                Reply::Separated(generation, res) => self.on_separated(generation, res),
+                Reply::ExportMixTo(chosen) => self.on_export_mix_to(chosen),
+                Reply::ExportStemTo(name, src, chosen) => self.on_export_stem_to(name, src, chosen),
+                Reply::TranscribeProgress(generation, done, total) => {
+                    self.on_transcribe_progress(generation, done, total);
+                }
+                Reply::Transcribed(generation, out, res) => {
+                    self.on_transcribed(generation, out, res)
+                }
+                Reply::ExportMidiTo(chosen) => self.on_export_midi_to(ctx, chosen),
             }
         }
     }
@@ -325,6 +387,8 @@ impl App {
         self.search_when_typing_pauses(ctx);
         self.open_dropped(ctx);
         self.poll_reading(ctx);
+        self.poll_separate_mixer(ctx);
+        self.poll_transcribe_mixer(ctx);
         self.space_pauses(ctx);
         self.follow_media_controls(ctx);
         self.follow_new_settings(ctx);
@@ -350,7 +414,8 @@ impl App {
         self.capture(ctx);
     }
 
-    /// The page's title up in the window's bar: the chosen file, Settings or About.
+    /// The page's title up in the window's bar: the chosen file, Separate,
+    /// Transcribe, Settings or About.
     fn bar_title(&self, ui: &mut egui::Ui) {
         if let Some(name) = self.page_title() {
             let title = widgets::title(ui, name);
@@ -360,17 +425,19 @@ impl App {
         }
     }
 
-    /// Settings' or About's title; None on the reader.
+    /// Non-reader page titles; None on the reader.
     fn page_title(&self) -> Option<&'static str> {
         match self.page {
             Page::Reader => None,
+            Page::Separate => Some(separate::TITLE),
+            Page::Transcribe => Some(transcribe::TITLE),
             Page::Settings => Some(settings::TITLE),
             Page::About => Some(vino_ui::about::TITLE),
         }
     }
 
     /// Beside the sidebar, or under the narrow header's tabs: the reader,
-    /// Settings, About, or (narrow) the list.
+    /// Separate, Transcribe, Settings, About, or (narrow) the list.
     fn page(&mut self, root: &mut egui::Ui, wide: bool, bar: bool, inset: f32) {
         let p = theme::palette(root.ctx());
         let top = if bar {
@@ -389,13 +456,21 @@ impl App {
                     top,
                     bottom: 0,
                 };
-                if !wide && self.listing {
+                if !wide && self.listing && self.page == Page::Reader {
                     egui::Frame::NONE
                         .inner_margin(Margin {
                             right: inset as i8,
                             ..margin
                         })
                         .show(ui, |ui| self.files_page(ui));
+                } else if self.page == Page::Separate {
+                    egui::Frame::NONE
+                        .inner_margin(margin)
+                        .show(ui, |ui| self.separate_page(ui, bar));
+                } else if self.page == Page::Transcribe {
+                    egui::Frame::NONE
+                        .inner_margin(margin)
+                        .show(ui, |ui| self.transcribe_page(ui, bar));
                 } else if self.page == Page::About {
                     egui::Frame::NONE
                         .inner_margin(margin)

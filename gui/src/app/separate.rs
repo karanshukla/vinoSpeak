@@ -1,0 +1,591 @@
+//! The Separate page: split an audio file into 4 or 6 stems with HTDemucs on
+//! OpenVINO, audition them with per-stem Solo / Mute via `vinospeak play --serve`,
+//! export individual stems or the current mix, or send a stem to Transcribe.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+
+use eframe::egui;
+use vino_ui::a11y;
+use vino_ui::icons::Icon;
+use vino_ui::widgets::{self, Button, Row, Tone};
+
+use super::{App, Page, Reply, save};
+use crate::music::{
+    self, MixerEvent, SeparateResult, StemMixer, StemModel, effective_gains, format_clock,
+    parse_region,
+};
+use crate::open;
+
+pub(super) const TITLE: &str = "Separate";
+
+const MODELS: [(StemModel, &str); 2] = [(StemModel::Four, "4 stems"), (StemModel::Six, "6 stems")];
+const TIME_WIDTH: f32 = 88.0;
+
+pub(super) struct SeparateState {
+    pub(super) file: Option<PathBuf>,
+    pub(super) model: StemModel,
+    pub(super) start_text: String,
+    pub(super) end_text: String,
+    pub(super) generation: u64,
+    pub(super) running: bool,
+    pub(super) progress: Option<(usize, usize)>,
+    pub(super) result: Option<SeparateResult>,
+    pub(super) mixer: Option<(StemMixer, mpsc::Receiver<MixerEvent>)>,
+    pub(super) playing: bool,
+    pub(super) position: f64,
+    pub(super) duration: f64,
+    pub(super) status: Option<String>,
+    pub(super) error: Option<String>,
+}
+
+impl Default for SeparateState {
+    fn default() -> Self {
+        Self {
+            file: None,
+            model: StemModel::Four,
+            start_text: String::new(),
+            end_text: String::new(),
+            generation: 0,
+            running: false,
+            progress: None,
+            result: None,
+            mixer: None,
+            playing: false,
+            position: 0.0,
+            duration: 0.0,
+            status: None,
+            error: None,
+        }
+    }
+}
+
+fn file_label(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn stem_output_dir(input: &Path, model: StemModel) -> PathBuf {
+    let stem = input
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let suffix = match model {
+        StemModel::Four => "stems",
+        StemModel::Six => "stems_6s",
+    };
+    input.with_name(format!("{stem}_{suffix}"))
+}
+
+impl App {
+    pub(super) fn set_separate_file(&mut self, path: PathBuf) {
+        self.separate.mixer = None;
+        self.separate.playing = false;
+        self.separate.position = 0.0;
+        self.separate.duration = 0.0;
+        self.separate.result = None;
+        self.separate.error = None;
+        self.separate.status = None;
+        self.separate.file = Some(path);
+    }
+
+    pub(super) fn separate_page(&mut self, ui: &mut egui::Ui, bar: bool) {
+        let mut ask_file = false;
+        let mut start_sep = false;
+        let mut toggle_play = false;
+        let mut stop_play = false;
+        let mut seek_to: Option<f64> = None;
+        let mut export_mix = false;
+        let mut export_stem: Option<(String, PathBuf)> = None;
+        let mut transcribe_stem: Option<PathBuf> = None;
+        let mut gains_changed = false;
+
+        widgets::page_scroll(ui, TITLE, widgets::CONTENT_MAX, |ui| {
+            if !bar {
+                let title = widgets::title(ui, TITLE);
+                a11y::heading(&title, TITLE, 2);
+            }
+
+            if let Some(err) = self.separate.error.clone() {
+                widgets::banner(ui, Tone::Error, &err, |_| {});
+                ui.add_space(10.0);
+            }
+
+            widgets::group_label(ui, "Audio");
+            widgets::group_help(
+                ui,
+                "Split a song or clip into stems with HTDemucs on OpenVINO (GPU recommended).",
+            );
+            widgets::group(ui, |ui| {
+                let (file_title, file_help) = match &self.separate.file {
+                    Some(path) => (file_label(path), path.display().to_string()),
+                    None => (
+                        "No audio file selected".to_owned(),
+                        "Choose or drop an audio file (.mp3, .wav, .flac, .ogg).".to_owned(),
+                    ),
+                };
+                Row::new(&file_title).help(&file_help).show(ui, |ui, _| {
+                    if ui
+                        .add_enabled(
+                            !self.separate.running,
+                            Button::secondary("Choose audio…").icon(Icon::Folder),
+                        )
+                        .clicked()
+                    {
+                        ask_file = true;
+                    }
+                });
+
+                Row::new("Model")
+                    .help("6 stems adds guitar and piano.")
+                    .show(ui, |ui, _| {
+                        ui.add_enabled_ui(!self.separate.running, |ui| {
+                            widgets::segmented(ui, "Stem model", &mut self.separate.model, &MODELS);
+                        });
+                    });
+
+                Row::new("Region (optional)")
+                    .help("Seconds or m:ss; leave blank for the whole file.")
+                    .show(ui, |ui, _| {
+                        ui.add_enabled_ui(!self.separate.running, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 8.0;
+                                ui.add(widgets::field(
+                                    &mut self.separate.start_text,
+                                    "Start",
+                                    TIME_WIDTH,
+                                ));
+                                widgets::muted(ui, "to");
+                                ui.add(widgets::field(
+                                    &mut self.separate.end_text,
+                                    "End",
+                                    TIME_WIDTH,
+                                ));
+                            });
+                        });
+                    });
+
+                let run_help = if self.separate.running {
+                    match self.separate.progress {
+                        Some((done, total)) if total > 0 => {
+                            format!("Separating segment {done} of {total}…")
+                        }
+                        _ => "Loading HTDemucs and separating…".to_owned(),
+                    }
+                } else if let Some(status) = &self.separate.status {
+                    status.clone()
+                } else {
+                    "Requires vinospeak[music].".to_owned()
+                };
+                Row::new("Run").help(&run_help).show(ui, |ui, _| {
+                    if self.separate.running {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            widgets::spinner(ui);
+                            if let Some((done, total)) = self.separate.progress
+                                && total > 0
+                            {
+                                widgets::progress(ui, done as f32 / total as f32, 120.0);
+                            }
+                        });
+                    } else {
+                        let ready = self.separate.file.is_some();
+                        if ui
+                            .add_enabled(ready, Button::primary("Separate stems"))
+                            .clicked()
+                        {
+                            start_sep = true;
+                        }
+                    }
+                });
+            });
+
+            if let Some(result) = &mut self.separate.result {
+                ui.add_space(16.0);
+                widgets::group_label(ui, "Stems");
+                widgets::group_help(
+                    ui,
+                    "Solo or mute stems in real time, export a stem or the current mix, or send a stem to Transcribe.",
+                );
+                widgets::group(ui, |ui| {
+                    let duration = self.separate.duration;
+                    let position = self.separate.position;
+                    let playing = self.separate.playing;
+                    let clock = format!("{} / {}", format_clock(position), format_clock(duration));
+                    Row::new("Playback").help(&clock).show(ui, |ui, _| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            let play_label = if playing { "Pause" } else { "Play" };
+                            let play_icon = if playing { Icon::Stop } else { Icon::Play };
+                            if ui
+                                .add(Button::primary(play_label).icon(play_icon).small())
+                                .clicked()
+                            {
+                                toggle_play = true;
+                            }
+                            if ui
+                                .add_enabled(
+                                    playing || position > 0.0,
+                                    Button::secondary("Stop").small(),
+                                )
+                                .clicked()
+                            {
+                                stop_play = true;
+                            }
+                            if ui
+                                .add(Button::tonal("Export mix…").icon(Icon::Download).small())
+                                .clicked()
+                            {
+                                export_mix = true;
+                            }
+                        });
+                    });
+
+                    if duration > 0.0 {
+                        widgets::group_section(ui, |ui| {
+                            let frac = (position / duration).clamp(0.0, 1.0) as f32;
+                            let bar_w = ui.available_width().max(80.0);
+                            let resp = widgets::progress(ui, frac, bar_w);
+                            let click = ui.interact(
+                                resp.rect,
+                                ui.id().with("sep-seek"),
+                                egui::Sense::click(),
+                            );
+                            if click.clicked()
+                                && let Some(pos) = click.interact_pointer_pos()
+                            {
+                                let f = ((pos.x - resp.rect.left()) / resp.rect.width())
+                                    .clamp(0.0, 1.0) as f64;
+                                seek_to = Some(f * duration);
+                            }
+                        });
+                    }
+
+                    for stem in &mut result.stems {
+                        let label = stem.label();
+                        let path_note = file_label(&stem.path);
+                        let prev_solo = stem.solo;
+                        let prev_muted = stem.muted;
+                        Row::new(&label).help(&path_note).show(ui, |ui, _| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                widgets::toggle_chip(ui, &mut stem.solo, "Solo", None);
+                                widgets::toggle_chip(ui, &mut stem.muted, "Mute", None);
+                                if ui.add(Button::secondary("Export…").small()).clicked() {
+                                    export_stem = Some((stem.name.clone(), stem.path.clone()));
+                                }
+                                if ui.add(Button::ghost("Transcribe").small()).clicked() {
+                                    transcribe_stem = Some(stem.path.clone());
+                                }
+                            });
+                        });
+                        if stem.solo != prev_solo || stem.muted != prev_muted {
+                            gains_changed = true;
+                        }
+                    }
+                });
+            }
+
+            if let Some(status) = &self.separate.status
+                && !self.separate.running
+            {
+                ui.add_space(8.0);
+                a11y::live(&widgets::small(ui, status));
+            }
+        });
+
+        let ctx = ui.ctx().clone();
+        if ask_file {
+            self.ask_for_audio_file(&ctx, Page::Separate);
+        }
+        if start_sep {
+            self.start_separation(&ctx);
+        }
+        if gains_changed {
+            self.sync_separate_gains();
+        }
+        if toggle_play {
+            self.toggle_separate_playback();
+        }
+        if stop_play {
+            self.stop_separate_playback();
+        }
+        if let Some(pos) = seek_to
+            && let Some((mixer, _)) = &mut self.separate.mixer
+        {
+            mixer.seek(pos);
+            self.separate.position = pos;
+        }
+        if export_mix {
+            self.ask_where_to_export_mix(&ctx);
+        }
+        if let Some((stem_name, stem_path)) = export_stem {
+            self.ask_where_to_export_stem(&ctx, stem_name, stem_path);
+        }
+        if let Some(path) = transcribe_stem {
+            self.set_transcribe_file(path);
+            self.page = Page::Transcribe;
+            self.listing = false;
+        }
+    }
+
+    pub(super) fn ask_for_audio_file(&self, ctx: &egui::Context, for_page: Page) {
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Reply::OpenedAudio {
+                for_page,
+                chosen: open::audio_dialog(),
+            });
+            ctx.request_repaint();
+        });
+    }
+
+    fn start_separation(&mut self, ctx: &egui::Context) {
+        let Some(input) = self.separate.file.clone() else {
+            return;
+        };
+        let (start, end) = match parse_region(&self.separate.start_text, &self.separate.end_text) {
+            Ok(region) => region,
+            Err(err) => {
+                self.separate.error = Some(err.to_string());
+                return;
+            }
+        };
+        self.separate.mixer = None;
+        self.separate.playing = false;
+        self.separate.position = 0.0;
+        self.separate.duration = 0.0;
+        self.separate.error = None;
+        self.separate.status = None;
+        self.separate.running = true;
+        self.separate.progress = None;
+        self.separate.generation += 1;
+
+        let generation = self.separate.generation;
+        let model = self.separate.model;
+        let output_dir = stem_output_dir(&input, model);
+        let vinospeak = self.vinospeak.clone();
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        let prog_tx = tx.clone();
+        let prog_ctx = ctx.clone();
+
+        std::thread::spawn(move || {
+            let res = music::run_separate(
+                &vinospeak,
+                &input,
+                &output_dir,
+                model,
+                start,
+                end,
+                move |done, total| {
+                    let _ = prog_tx.send(Reply::SeparateProgress(generation, done, total));
+                    prog_ctx.request_repaint();
+                },
+            );
+            let _ = tx.send(Reply::Separated(generation, res));
+            ctx.request_repaint();
+        });
+    }
+
+    pub(super) fn on_separate_progress(&mut self, generation: u64, done: usize, total: usize) {
+        if generation == self.separate.generation {
+            self.separate.progress = Some((done, total));
+        }
+    }
+
+    pub(super) fn on_separated(&mut self, generation: u64, result: anyhow::Result<SeparateResult>) {
+        if generation != self.separate.generation {
+            return;
+        }
+        self.separate.running = false;
+        self.separate.progress = None;
+        match result {
+            Ok(separated) => {
+                let count = separated.stems.len();
+                let inputs: Vec<(String, PathBuf)> = separated
+                    .stems
+                    .iter()
+                    .map(|s| (s.name.clone(), s.path.clone()))
+                    .collect();
+                let vol = if self.muted { 0.0 } else { self.volume };
+                match StemMixer::spawn(
+                    &self.vinospeak,
+                    &inputs,
+                    self.output.as_deref(),
+                    vol,
+                    None,
+                    None,
+                ) {
+                    Ok(mixer) => {
+                        self.separate.mixer = Some(mixer);
+                        self.separate.status = Some(format!(
+                            "Separated {count} stems into {}",
+                            separated.output_dir.display()
+                        ));
+                    }
+                    Err(err) => {
+                        self.separate.error =
+                            Some(format!("Stems saved, but playback failed: {err}"));
+                    }
+                }
+                self.separate.result = Some(separated);
+            }
+            Err(err) => {
+                self.separate.error = Some(err.to_string());
+            }
+        }
+    }
+
+    fn sync_separate_gains(&mut self) {
+        let Some(result) = &self.separate.result else {
+            return;
+        };
+        let gains = effective_gains(&result.stems);
+        if let Some((mixer, _)) = &mut self.separate.mixer {
+            mixer.set_gains(&gains);
+        }
+    }
+
+    fn toggle_separate_playback(&mut self) {
+        if let Some((mixer, _)) = &mut self.separate.mixer {
+            if self.separate.playing {
+                mixer.pause();
+                self.separate.playing = false;
+            } else {
+                self.sync_separate_gains();
+                if let Some((mixer, _)) = &mut self.separate.mixer {
+                    mixer.play();
+                }
+                self.separate.playing = true;
+            }
+        }
+    }
+
+    fn stop_separate_playback(&mut self) {
+        if let Some((mixer, _)) = &mut self.separate.mixer {
+            mixer.stop();
+        }
+        self.separate.playing = false;
+        self.separate.position = 0.0;
+    }
+
+    fn ask_where_to_export_mix(&self, ctx: &egui::Context) {
+        let base = self
+            .separate
+            .file
+            .as_deref()
+            .and_then(Path::file_stem)
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "mix".to_owned());
+        let name = format!("{base}_mix.wav");
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Reply::ExportMixTo(open::save_dialog(&name, "WAV")));
+            ctx.request_repaint();
+        });
+    }
+
+    pub(super) fn on_export_mix_to(&mut self, chosen: anyhow::Result<Option<PathBuf>>) {
+        match chosen {
+            Ok(Some(dest)) => {
+                let dest = save::with_suffix(dest, "wav");
+                let Some(result) = &self.separate.result else {
+                    return;
+                };
+                let gains = effective_gains(&result.stems);
+                if let Some((mixer, _)) = &mut self.separate.mixer {
+                    mixer.export(&dest, &gains);
+                    self.separate.status = Some(format!("Exporting mix to {}…", dest.display()));
+                }
+            }
+            Ok(None) => {}
+            Err(err) => self.separate.error = Some(err.to_string()),
+        }
+    }
+
+    fn ask_where_to_export_stem(&self, ctx: &egui::Context, stem_name: String, stem_path: PathBuf) {
+        let suffix = stem_path
+            .extension()
+            .map(|e| e.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "wav".to_owned());
+        let default_name = format!("{stem_name}.{suffix}");
+        let kind = suffix.to_uppercase();
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let chosen = open::save_dialog(&default_name, &kind);
+            let _ = tx.send(Reply::ExportStemTo(stem_name, stem_path, chosen));
+            ctx.request_repaint();
+        });
+    }
+
+    pub(super) fn on_export_stem_to(
+        &mut self,
+        stem_name: String,
+        src: PathBuf,
+        chosen: anyhow::Result<Option<PathBuf>>,
+    ) {
+        match chosen {
+            Ok(Some(dest)) => {
+                let suffix = src
+                    .extension()
+                    .map(|e| e.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "wav".to_owned());
+                let dest = save::with_suffix(dest, &suffix);
+                match std::fs::copy(&src, &dest) {
+                    Ok(_) => {
+                        self.separate.status =
+                            Some(format!("Exported {stem_name} stem to {}", dest.display()));
+                    }
+                    Err(err) => {
+                        self.separate.error = Some(format!("Could not export {stem_name}: {err}"));
+                    }
+                }
+            }
+            Ok(None) => {}
+            Err(err) => self.separate.error = Some(err.to_string()),
+        }
+    }
+
+    pub(super) fn poll_separate_mixer(&mut self, ctx: &egui::Context) {
+        let Some((_, rx)) = &self.separate.mixer else {
+            return;
+        };
+        let mut events = Vec::new();
+        while let Ok(ev) = rx.try_recv() {
+            events.push(ev);
+        }
+        for ev in events {
+            match ev {
+                MixerEvent::Ready { duration, .. } => {
+                    self.separate.duration = duration;
+                }
+                MixerEvent::Progress {
+                    position,
+                    duration,
+                    playing,
+                } => {
+                    self.separate.position = position;
+                    self.separate.duration = duration;
+                    self.separate.playing = playing;
+                }
+                MixerEvent::Done => {
+                    self.separate.playing = false;
+                    self.separate.position = 0.0;
+                }
+                MixerEvent::Exported(path) => {
+                    self.separate.status = Some(format!("Exported mix to {}", path.display()));
+                }
+                MixerEvent::Error(msg) => {
+                    self.separate.playing = false;
+                    self.separate.error = Some(msg);
+                }
+            }
+        }
+        if self.separate.playing {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+}

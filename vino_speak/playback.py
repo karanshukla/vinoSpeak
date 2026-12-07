@@ -21,19 +21,50 @@ if TYPE_CHECKING:
     from .tts import Audio
 
 
-def _pw_play(player: str, sample_rate: int, audio_device: str | None) -> list[str]:
+def _pw_play(
+    player: str, sample_rate: int, audio_device: str | None, channels: int = 1
+) -> list[str]:
     target = [f"--target={audio_device}"] if audio_device else []
-    return [player, "--raw", "--format=f32", "--channels=1", f"--rate={sample_rate}", *target, "-"]
+    return [
+        player,
+        "--raw",
+        "--format=f32",
+        f"--channels={channels}",
+        f"--rate={sample_rate}",
+        *target,
+        "-",
+    ]
 
 
-def _paplay(player: str, sample_rate: int, audio_device: str | None) -> list[str]:
+def _paplay(
+    player: str, sample_rate: int, audio_device: str | None, channels: int = 1
+) -> list[str]:
     target = [f"--device={audio_device}"] if audio_device else []
-    return [player, "--raw", "--format=float32le", "--channels=1", f"--rate={sample_rate}", *target]
+    return [
+        player,
+        "--raw",
+        "--format=float32le",
+        f"--channels={channels}",
+        f"--rate={sample_rate}",
+        *target,
+    ]
 
 
-def _aplay(player: str, sample_rate: int, audio_device: str | None) -> list[str]:
+def _aplay(player: str, sample_rate: int, audio_device: str | None, channels: int = 1) -> list[str]:
     target = ["-D", audio_device] if audio_device else []
-    return [player, "-q", "-t", "raw", "-f", "FLOAT_LE", "-c", "1", "-r", str(sample_rate), *target]
+    return [
+        player,
+        "-q",
+        "-t",
+        "raw",
+        "-f",
+        "FLOAT_LE",
+        "-c",
+        str(channels),
+        "-r",
+        str(sample_rate),
+        *target,
+    ]
 
 
 # In order of preference (pinned by
@@ -73,13 +104,19 @@ def require_player() -> str:
     return player
 
 
-def raw_command(player: str, sample_rate: int, audio_device: str | None = None) -> list[str]:
-    """Mono float32 samples on stdin, to `audio_device` (a PipeWire or
+def raw_command(
+    player: str,
+    sample_rate: int,
+    audio_device: str | None = None,
+    *,
+    channels: int = 1,
+) -> list[str]:
+    """Interleaved float32 samples on stdin, to `audio_device` (a PipeWire or
     PulseAudio sink name, or an ALSA device) or else the default output."""
     name = Path(player).name
     if name not in RAW_COMMANDS:
         raise ValueError(f"Don't know how to stream to {name}.")
-    return RAW_COMMANDS[name](player, sample_rate, audio_device)
+    return RAW_COMMANDS[name](player, sample_rate, audio_device, channels)
 
 
 # Kept small so a stop() wastes little (pinned by

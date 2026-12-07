@@ -6,6 +6,7 @@ mod app;
 mod lexicon;
 mod model_cache;
 mod mpris;
+mod music;
 mod open;
 mod outputs;
 mod search;
