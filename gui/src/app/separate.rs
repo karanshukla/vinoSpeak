@@ -464,7 +464,7 @@ impl App {
         }
     }
 
-    fn toggle_separate_playback(&mut self) {
+    pub(super) fn toggle_separate_playback(&mut self) {
         if self.separate.mixer.is_none() {
             return;
         }
@@ -482,12 +482,20 @@ impl App {
         }
     }
 
-    fn stop_separate_playback(&mut self) {
+    pub(super) fn stop_separate_playback(&mut self) {
         if let Some((mixer, _)) = &mut self.separate.mixer {
             mixer.stop();
         }
         self.separate.playing = false;
         self.separate.position = 0.0;
+    }
+
+    pub(super) fn seek_separate(&mut self, position: f64) {
+        let clamped = position.clamp(0.0, self.separate.duration.max(0.0));
+        if let Some((mixer, _)) = &mut self.separate.mixer {
+            mixer.seek(clamped);
+            self.separate.position = clamped;
+        }
     }
 
     fn ask_where_to_export_mix(&self, ctx: &egui::Context) {

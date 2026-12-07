@@ -1914,8 +1914,29 @@ fn separate_page_separates_stems_and_sends_solo_mute_gains() {
 
     h.get_by_role_and_label(Role::Button, "Play").click();
     h.run();
-    h.get_by_role_and_label(Role::Button, "Stop").click();
+    assert_eq!(
+        h.state().now_playing().status,
+        crate::mpris::Status::Playing
+    );
+    assert_eq!(h.state().now_playing().title, "song.mp3");
+    assert_eq!(h.state().now_playing().voice, "Drums");
+
+    let ctx = h.ctx.clone();
+    h.state_mut().on_media(&ctx, crate::mpris::Command::Pause);
     h.run();
+    assert!(!h.state().separate.playing);
+
+    h.state_mut()
+        .on_media(&ctx, crate::mpris::Command::SeekTo(Duration::from_secs(3)));
+    h.run();
+    assert_eq!(h.state().position(), Duration::from_secs(3));
+
+    h.state_mut().on_media(&ctx, crate::mpris::Command::Stop);
+    h.run();
+    assert_eq!(
+        h.state().now_playing().status,
+        crate::mpris::Status::Stopped
+    );
 }
 
 #[test]
