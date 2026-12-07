@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "vinospeak"
 version = "1.2.1"
-description = "Intel NPU-powered Kokoro text-to-speech with OpenVINO"
+description = "Local AI audio tooling on OpenVINO: text-to-speech, stem separation, and transcription"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Karan Shukla" }]
-keywords = ["kokoro", "openvino", "npu", "text-to-speech", "tts", "linux"]
+keywords = ["kokoro", "openvino", "npu", "text-to-speech", "tts", "audio", "stem-separation", "music-transcription", "linux"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",

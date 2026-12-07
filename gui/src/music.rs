@@ -460,6 +460,10 @@ impl StemMixer {
         self.send(&json!({"op": "seek", "position": position}));
     }
 
+    pub fn set_volume(&mut self, volume: f32) {
+        self.send(&json!({"op": "volume", "volume": volume}));
+    }
+
     pub fn set_gains(&mut self, gains: &[(String, f32)]) {
         let mut map = Map::new();
         for (name, gain) in gains {
@@ -488,6 +492,151 @@ impl Drop for StemMixer {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// Run `vinospeak slow` to create a pitch-preserving slowed practice clip.
+pub fn run_slow(
+    vinospeak: &Path,
+    input: &Path,
+    output: &Path,
+    speed: f32,
+    start: Option<f64>,
+    end: Option<f64>,
+) -> Result<PathBuf> {
+    let mut cmd = Command::new(vinospeak);
+    cmd.arg("slow")
+        .arg(input)
+        .arg("-o")
+        .arg(output)
+        .args(["--speed", &format!("{speed:.2}")]);
+    if let Some(s) = start {
+        cmd.args(["--start", &s.to_string()]);
+    }
+    if let Some(e) = end {
+        cmd.args(["--end", &e.to_string()]);
+    }
+    let _ = run_with_progress(cmd, |_, _| {})?;
+    Ok(output.to_path_buf())
+}
+
+/// Run `vinospeak check` to render original -> synthesized MIDI -> both together.
+pub fn run_check(
+    vinospeak: &Path,
+    audio: &Path,
+    midi: &Path,
+    output: &Path,
+    start: Option<f64>,
+    end: Option<f64>,
+) -> Result<PathBuf> {
+    let mut cmd = Command::new(vinospeak);
+    cmd.arg("check").arg(audio).arg(midi).arg("-o").arg(output);
+    if let Some(s) = start {
+        cmd.args(["--start", &s.to_string()]);
+    }
+    if let Some(e) = end {
+        cmd.args(["--end", &e.to_string()]);
+    }
+    let _ = run_with_progress(cmd, |_, _| {})?;
+    Ok(output.to_path_buf())
+}
+
+/// Format detected notes as standard 6-string EADGBE guitar tablature.
+/// Notes within 50 ms of each other are grouped into a single chord column;
+/// returns `None` if no notes fall in guitar range (E2..=C6, MIDI 40..=84).
+pub fn format_guitar_tab(notes: &[DetectedNote]) -> Option<String> {
+    // High e (index 0) down to low E (index 5).
+    const STRINGS: [(&str, u8); 6] = [
+        ("e", 64),
+        ("B", 59),
+        ("G", 55),
+        ("D", 50),
+        ("A", 45),
+        ("E", 40),
+    ];
+    const MAX_FRET: u8 = 20;
+    const CHORD_WINDOW_S: f64 = 0.05;
+    const MAX_COLS: usize = 60;
+
+    let mut playable: Vec<&DetectedNote> = notes
+        .iter()
+        .filter(|n| n.pitch >= 40 && n.pitch <= 64 + MAX_FRET)
+        .collect();
+    if playable.is_empty() {
+        return None;
+    }
+    playable.sort_by(|a, b| {
+        a.start
+            .total_cmp(&b.start)
+            .then_with(|| a.pitch.cmp(&b.pitch))
+    });
+
+    // Group simultaneous notes into chord columns.
+    let mut columns: Vec<[Option<u8>; 6]> = Vec::new();
+    let mut idx = 0;
+    while idx < playable.len() {
+        let anchor = playable[idx].start;
+        let mut col = [None; 6];
+        while idx < playable.len() && playable[idx].start - anchor <= CHORD_WINDOW_S {
+            let pitch = playable[idx].pitch;
+            // Pick the lowest-fret unused string for this pitch.
+            let best = STRINGS
+                .iter()
+                .enumerate()
+                .filter(|(s, (_, open))| {
+                    col[*s].is_none() && pitch >= *open && pitch - *open <= MAX_FRET
+                })
+                .min_by_key(|(_, (_, open))| pitch - *open);
+            if let Some((s, (_, open))) = best {
+                col[s] = Some(pitch - *open);
+            }
+            idx += 1;
+        }
+        if col.iter().any(Option::is_some) {
+            columns.push(col);
+        }
+    }
+    if columns.is_empty() {
+        return None;
+    }
+
+    let mut staves: Vec<String> = Vec::new();
+    let mut lines: [String; 6] = std::array::from_fn(|s| format!("{}|-", STRINGS[s].0));
+    for col in columns {
+        let width = col
+            .iter()
+            .filter_map(|f| f.map(|n| if n >= 10 { 2 } else { 1 }))
+            .max()
+            .unwrap_or(1)
+            + 1;
+        if lines[0].len() + width + 1 > MAX_COLS {
+            for line in &mut lines {
+                line.push('|');
+            }
+            staves.push(lines.join("\n"));
+            lines = std::array::from_fn(|s| format!("{}|-", STRINGS[s].0));
+        }
+        for (s, fret) in col.iter().enumerate() {
+            match fret {
+                Some(n) => {
+                    let text = n.to_string();
+                    lines[s].push_str(&text);
+                    for _ in text.len()..width {
+                        lines[s].push('-');
+                    }
+                }
+                None => {
+                    for _ in 0..width {
+                        lines[s].push('-');
+                    }
+                }
+            }
+        }
+    }
+    for line in &mut lines {
+        line.push('|');
+    }
+    staves.push(lines.join("\n"));
+    Some(staves.join("\n\n"))
 }
 
 #[cfg(test)]
@@ -553,5 +702,38 @@ mod tests {
                 velocity: 95,
             }]
         );
+    }
+
+    #[test]
+    fn format_guitar_tab_renders_open_e_and_a4_and_skips_out_of_range() {
+        assert!(
+            format_guitar_tab(&[DetectedNote {
+                start: 0.0,
+                end: 0.5,
+                pitch: 28,
+                name: "E1".into(),
+                velocity: 80,
+            }])
+            .is_none()
+        );
+        let tab = format_guitar_tab(&[
+            DetectedNote {
+                start: 0.0,
+                end: 0.5,
+                pitch: 40,
+                name: "E2".into(),
+                velocity: 90,
+            },
+            DetectedNote {
+                start: 0.5,
+                end: 1.0,
+                pitch: 69,
+                name: "A4".into(),
+                velocity: 95,
+            },
+        ])
+        .unwrap();
+        assert!(tab.contains("e|---5-|"));
+        assert!(tab.contains("E|-0---|"));
     }
 }

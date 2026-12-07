@@ -35,6 +35,7 @@ pub(super) struct SeparateState {
     pub(super) playing: bool,
     pub(super) position: f64,
     pub(super) duration: f64,
+    pub(super) volume_pct: u8,
     pub(super) status: Option<String>,
     pub(super) error: Option<String>,
 }
@@ -54,6 +55,7 @@ impl Default for SeparateState {
             playing: false,
             position: 0.0,
             duration: 0.0,
+            volume_pct: 100,
             status: None,
             error: None,
         }
@@ -102,6 +104,7 @@ impl App {
         let mut export_stem: Option<(String, PathBuf)> = None;
         let mut transcribe_stem: Option<PathBuf> = None;
         let mut gains_changed = false;
+        let mut volume_changed = false;
 
         widgets::page_scroll(ui, TITLE, widgets::CONTENT_MAX, |ui| {
             if !bar {
@@ -244,6 +247,14 @@ impl App {
                         });
                     });
 
+                    Row::new("Volume").show(ui, |ui, named| {
+                        let prev = self.separate.volume_pct;
+                        widgets::slider(ui, named, &mut self.separate.volume_pct, 0..=100, "%");
+                        if self.separate.volume_pct != prev {
+                            volume_changed = true;
+                        }
+                    });
+
                     if duration > 0.0 {
                         widgets::group_section(ui, |ui| {
                             let frac = (position / duration).clamp(0.0, 1.0) as f32;
@@ -306,6 +317,9 @@ impl App {
         }
         if gains_changed {
             self.sync_separate_gains();
+        }
+        if volume_changed && let Some((mixer, _)) = &mut self.separate.mixer {
+            mixer.set_volume(f32::from(self.separate.volume_pct) / 100.0);
         }
         if toggle_play {
             self.toggle_separate_playback();

@@ -98,6 +98,11 @@ enum Reply {
     ),
     /// Save dialog target for MIDI export.
     ExportMidiTo(anyhow::Result<Option<PathBuf>>),
+    /// Save dialog target and result for `vinospeak slow`.
+    SaveSlowTo(anyhow::Result<Option<PathBuf>>),
+    Slowed(anyhow::Result<PathBuf>),
+    /// Rendered `vinospeak check` audio ready to play.
+    CheckRendered(anyhow::Result<PathBuf>),
 }
 
 /// What the page beside the sidebar shows.
@@ -373,6 +378,9 @@ impl App {
                     self.on_transcribed(generation, out, res)
                 }
                 Reply::ExportMidiTo(chosen) => self.on_export_midi_to(ctx, chosen),
+                Reply::SaveSlowTo(chosen) => self.on_save_slow_to(ctx, chosen),
+                Reply::Slowed(res) => self.on_slowed(res),
+                Reply::CheckRendered(res) => self.on_check_rendered(res),
             }
         }
     }

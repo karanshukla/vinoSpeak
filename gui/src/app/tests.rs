@@ -60,6 +60,14 @@ if [ "$1" = "notes" ] || [ "$1" = "pitch" ]; then
     echo '[{"start":0.25,"end":0.75,"pitch":69,"name":"A4","velocity":96}]'
     exit 0
 fi
+if [ "$1" = "check" ]; then
+    echo "Check audio saved."
+    exit 0
+fi
+if [ "$1" = "slow" ]; then
+    echo "Slowed audio saved."
+    exit 0
+fi
 if [ "$1" = "play" ]; then
     echo '{"event": "ready", "duration": 12.0, "stems": ["drums", "vocals"]}'
     while read -r line; do
@@ -1896,7 +1904,7 @@ fn separate_page_separates_stems_and_sends_solo_mute_gains() {
 #[test]
 fn transcribe_page_detects_notes_and_shows_note_names() {
     let scratch = Scratch::new();
-    let mut h = notes_window(&scratch, "Read me.");
+    let mut h = window_sized(&scratch, FakeIndex::default(), 1000.0);
     h.get_by_role_and_label(Role::Tab, "Transcribe").click();
     wait_for(&mut h, "No audio file selected");
 
@@ -1906,6 +1914,36 @@ fn transcribe_page_detects_notes_and_shows_note_names() {
 
     h.get_by_role_and_label(Role::Button, "Transcribe").click();
     wait_for(&mut h, "A4");
+    h.run();
     assert!(shows(&h, "1 note detected"));
     assert!(h.query_by_label("Export MIDI…").is_some());
+
+    h.get_by_role_and_label(Role::RadioButton, "Guitar tab")
+        .click();
+    h.run();
+    assert!(shows(&h, "e|-5-|"));
+
+    h.get_by_role_and_label(Role::Button, "Verify by ear")
+        .click();
+    wait_for(&mut h, "Playing original, MIDI, then both together.");
+}
+
+#[test]
+fn settings_clears_cached_music_models() {
+    let scratch = Scratch::new();
+    let music_dir = scratch.0.join("cache/music/htdemucs-ov");
+    std::fs::create_dir_all(&music_dir).unwrap();
+    std::fs::write(music_dir.join("model.bin"), vec![0; 2_000_000]).unwrap();
+
+    let mut h = window_sized(&scratch, FakeIndex::default(), 1100.0);
+    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    wait_for(&mut h, "Music models");
+    h.run();
+
+    h.get_by_role_and_label(Role::Button, "Clear…").click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Delete music models")
+        .click();
+    wait_for(&mut h, "Deleted music models (2 MB).");
+    assert!(!scratch.0.join("cache/music").exists());
 }
