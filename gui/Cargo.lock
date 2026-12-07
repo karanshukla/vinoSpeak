@@ -2964,8 +2964,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vino-user-interface"
-version = "0.6.2"
-source = "git+https://github.com/karanshukla/vinoUserInterface?branch=feat/audio-icons-and-speak-blurb#ddba7cc22de919541de947160593f66c21e748fe"
+version = "0.6.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8db7ebc8ff937ca54c6fb1dafecb852903a4c3977506bb7cd6948b003d4607a5"
 dependencies = [
  "egui",
  "serde_json",
