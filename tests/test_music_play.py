@@ -176,3 +176,60 @@ def test_play_once_runs_to_completion_and_surfaces_errors(
     monkeypatch.setattr(playback, "raw_command", lambda *a, **kw: ["/nonexistent/player"])
     with pytest.raises(RuntimeError):
         play.play_once({"vocals": tmp_path / "vocals.wav"})
+
+
+def test_stem_player_pause_seek_while_playing_and_broken_pipe(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import time
+
+    play._stdout_emit({"event": "ok"})
+    assert json.loads(capsys.readouterr().out) == {"event": "ok"}
+
+    # Slow consumer so pause() and seek() hit an active subprocess.
+    slow_cmd = [sys.executable, "-c", "import time; time.sleep(5)"]
+    monkeypatch.setattr(playback, "raw_command", lambda *a, **kw: slow_cmd)
+    monkeypatch.setattr(playback, "require_player", lambda: "/usr/bin/pw-play")
+
+    stems = {"vocals": np.full((2, 44100), 0.2, dtype=np.float32)}
+    mixer = play.StemPlayer(stems, 44100)
+    try:
+        mixer.play()
+        deadline = time.monotonic() + 3.0
+        while mixer._process is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        mixer.seek(0.25)
+        mixer.pause()
+        saved: dict[str, Any] = {}
+        monkeypatch.setattr(play, "save_audio", lambda p, s, sr: saved.update(p=p, sr=sr))
+        mixer.export_mix(tmp_path / "default.wav")
+        assert saved["p"] == tmp_path / "default.wav"
+    finally:
+        mixer.close()
+
+    # Immediate-exit player triggers BrokenPipeError cleanly.
+    pipe_cmd = [sys.executable, "-c", "import sys; sys.exit(0)"]
+    monkeypatch.setattr(playback, "raw_command", lambda *a, **kw: pipe_cmd)
+    broken_mixer = play.StemPlayer({"vocals": np.full((2, 88200), 0.1, dtype=np.float32)}, 44100)
+    try:
+        broken_mixer._pos = broken_mixer.total_frames
+        broken_mixer.play()
+        time.sleep(0.2)
+    finally:
+        broken_mixer.close()
+
+    # serve_player with play op and EOF (no quit).
+    sink_cmd = [sys.executable, "-c", "import sys; sys.stdin.buffer.read()"]
+    monkeypatch.setattr(playback, "raw_command", lambda *a, **kw: sink_cmd)
+    monkeypatch.setattr(
+        play,
+        "load_stems",
+        lambda inputs, **kw: ({"vocals": np.full((2, 2205), 0.1, dtype=np.float32)}, 44100),
+    )
+    events: list[dict[str, Any]] = []
+    play.serve_player(
+        {"vocals": tmp_path / "vocals.wav"},
+        stdin=io.StringIO(json.dumps({"op": "play"}) + "\n"),
+        emit=events.append,
+    )
+    assert events[0]["event"] == "ready"

@@ -77,7 +77,7 @@ fn stem_output_dir(input: &Path, model: StemModel) -> PathBuf {
         StemModel::Four => "stems",
         StemModel::Six => "stems_6s",
     };
-    input.with_name(format!("{stem}_{suffix}"))
+    input.with_file_name(format!("{stem}_{suffix}"))
 }
 
 impl App {
@@ -251,7 +251,7 @@ impl App {
                             let resp = widgets::progress(ui, frac, bar_w);
                             let click = ui.interact(
                                 resp.rect,
-                                ui.id().with("sep-seek"),
+                                ui.scope_id().with("sep-seek"),
                                 egui::Sense::click(),
                             );
                             if click.clicked()
