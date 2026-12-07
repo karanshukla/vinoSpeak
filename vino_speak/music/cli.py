@@ -55,7 +55,10 @@ def build_parser() -> argparse.ArgumentParser:
     sep.add_argument(
         "--device",
         default=separate.DEFAULT_DEVICE,
-        help=f"OpenVINO device (default: {separate.DEFAULT_DEVICE}; NPU is not recommended).",
+        help=(
+            f"OpenVINO device (default: {separate.DEFAULT_DEVICE}). NPU runs htdemucs's encoder "
+            "and decoder there and its transformer on the GPU; htdemucs_6s has no NPU split."
+        ),
     )
     sep.add_argument("--model-dir", type=Path, help="Local directory with HTDemucs OpenVINO IRs.")
     sep.add_argument(

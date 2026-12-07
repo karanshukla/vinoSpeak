@@ -395,9 +395,8 @@ process locale, which would feed a localized month name into an English voice.
 
 `vinospeak[music]` runs two networks that were exported for OpenVINO by
 [arankays](https://huggingface.co/arankays): HTDemucs for stems and Basic Pitch for
-notes. Both pin files come from `scripts/update_pins.py --model ...`. HTDemucs's
-`split/` encoder, transformer and decoder IRs are left out because nothing loads
-them; the HTDemucs hashes match the ones in the model's README.
+notes. Both pin files come from `scripts/update_pins.py --model ...`; the
+HTDemucs hashes match the ones in the model's README.
 
 HTDemucs's complex STFT cannot cross into OpenVINO, so the IR holds only the
 network, and `stft.py` does the spectrogram and the masking in NumPy. The
@@ -419,6 +418,30 @@ Measured 2026-12-06 on the Wildcat Lake laptop:
 | `separate`, 3 min 36 s song, GPU | 48 s, 1.1 GB peak RSS |
 | `separate`, 57 s five-track mix (kick, snare, hats, bass, pad), GPU | drums 17.7 dB, bass 21.6 dB, other 13.9 dB SDR against the source tracks |
 | `notes`, 15 s bass line, NPU | 0.71 s; every note matched an FFT of the track |
+
+### HTDemucs on the NPU
+
+The whole graph never finished compiling for the NPU (45+ min). The
+cross-transformer is the reason: attention over 2,688 × 1,344 tokens, about
+115 MB of fp16 scores per layer against a few MB of on-chip memory, and 22 ops
+with dynamic shapes from the positional embedding. The model's `split/` IRs cut
+it into encoder, transformer and decoder; `--device NPU` compiles the encoder
+and decoder for the NPU (about 10 s each, cached after) and the transformer for
+the GPU in f32. Only `htdemucs` has the split.
+
+Measured 2026-12-07 on the Wildcat Lake laptop, OpenVINO 2026.5.0:
+
+| Run | NPU encoder/decoder, GPU transformer | All GPU |
+|---|---|---|
+| Network only, one 7.8 s segment, median of 10 | 754 ms | 1,096 ms |
+| 30 segments back to back, with the NumPy STFT | 34.7 s | 43.9 s |
+| `separate`, 3 min 36 s song, on battery, after a 90 s cooldown | 60 s | 58 s |
+| Stems, NPU against GPU | 51 to 59 dB apart | |
+
+The per-segment lead didn't survive a whole song, so the GPU stays the default.
+Energy wasn't measured: RAPL is root-only and the battery run was cut short.
+The first measurement (2026-12-06, 1.22 s against 0.99 s per segment) and the
+scripts are in vinoTranscribe's `experiments/`.
 
 `pitch` started with a C2 floor. pYIN then reported A1 and F1 on that bass line
 as C2, so the floor is E1, a bass guitar's open low string.

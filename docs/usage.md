@@ -232,8 +232,11 @@ vinospeak slow solo.wav --speed 0.5      # same pitch, half speed (needs ffmpeg)
 vinospeak check solo.wav mine.mid        # the clip, your MIDI, then both together
 ```
 
-`separate` defaults to the GPU: the HTDemucs network did not finish compiling for
-the NPU. `--start` and `--end` limit any of them to part of the file. Pass
+`separate` defaults to the GPU. `--device NPU` runs htdemucs's encoder and
+decoder on the NPU and its transformer, which the NPU can't compile, on the GPU
+(the CPU without one); on a whole song it takes about as long as the GPU.
+`htdemucs_6s` has no NPU split. `--start` and `--end` limit any of them to part
+of the file. Pass
 `--serve` to `play` for the JSON-line stem-mixing protocol used by the desktop
 GUI.
 

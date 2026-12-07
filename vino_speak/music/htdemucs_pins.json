@@ -3,7 +3,7 @@
   "generated_by": "scripts/update_pins.py, generated data, do not edit by hand",
   "model_id": "arankays/htdemucs-ov",
   "revision": "529824d64bf9519e6df57b8f415c709d001c784d",
-  "recorded": "2026-12-06",
+  "recorded": "2026-12-07",
   "files": {
     "LICENSE": {
       "sha256": "cf9b17822d1fcd4ff32ccbe14183386fb3adf6f2ff92dc184130823f7fc28173",
@@ -24,6 +24,30 @@
     "htdemucs_core.xml": {
       "sha256": "30baa4ef04c7ecabc8f4b7c133a02a24dccd130acbd17e9c28a6e7edccbd3854",
       "size": 1441106
+    },
+    "split/dec.bin": {
+      "sha256": "29c16f651c2770f6f930f652aba8b75bd836b73427927d9f5cbc98e6230a26cd",
+      "size": 13544376
+    },
+    "split/dec.xml": {
+      "sha256": "39e2c4045de71d5d476a9fb462e3bec1c575b918bdc58ee5d10bac20dd70fc07",
+      "size": 396408
+    },
+    "split/enc.bin": {
+      "sha256": "f190f84f93462699239abcd27812f9d8b0828d05c9d7dbd7a20cce08fc62c479",
+      "size": 5747600
+    },
+    "split/enc.xml": {
+      "sha256": "0ab9e3491eb3f96598b67f34bb5d7fd12dff9dbc4f16854f25ee8ff16a3d6b4b",
+      "size": 426043
+    },
+    "split/mid.bin": {
+      "sha256": "e60d65a376d0884ef035a3c40cdc5af3833f980688d81c398dacdb1bb44e27f0",
+      "size": 64678144
+    },
+    "split/mid.xml": {
+      "sha256": "dd98e1f509ba53e6949f584b1fce21d4f52a53b2c69976c5d94d560e8bdd7c53",
+      "size": 614154
     }
   }
 }
