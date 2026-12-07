@@ -1871,13 +1871,18 @@ fn separate_page_separates_stems_and_sends_solo_mute_gains() {
     h.get_by_role_and_label(Role::Button, "Separate stems")
         .click();
     wait_for(&mut h, "Drums");
+    h.run();
     assert!(shows(&h, "Vocals"));
 
     h.query_all_by_label("Solo").next().unwrap().click();
     h.run();
     let deadline = Instant::now() + Duration::from_secs(5);
     while !scratch.read("calls").contains(r#""op":"gains""#) {
-        assert!(Instant::now() < deadline, "expected gains op in calls");
+        assert!(
+            Instant::now() < deadline,
+            "expected gains op in calls, got: {}",
+            scratch.read("calls")
+        );
         std::thread::sleep(Duration::from_millis(10));
         h.step();
     }
