@@ -222,7 +222,7 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             let play_btn = if playing {
-                                Button::primary("Pause").small()
+                                Button::primary("Pause").icon(Icon::Pause).small()
                             } else {
                                 Button::primary("Play").icon(Icon::Play).small()
                             };

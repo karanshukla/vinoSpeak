@@ -66,7 +66,7 @@ impl App {
         let modes = [
             (Page::Reader, Icon::Speaker, "Read"),
             (Page::Separate, Icon::Sliders, separate::TITLE),
-            (Page::Transcribe, Icon::Index, transcribe::TITLE),
+            (Page::Transcribe, Icon::Music, transcribe::TITLE),
         ];
         for (page, icon, title) in modes {
             let shown = self.page == page;

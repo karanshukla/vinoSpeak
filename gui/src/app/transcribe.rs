@@ -345,7 +345,9 @@ impl App {
                             if ui
                                 .add_enabled(
                                     can_check,
-                                    Button::secondary(check_label).icon(Icon::Play).small(),
+                                    Button::secondary(check_label)
+                                        .icon(Icon::Headphones)
+                                        .small(),
                                 )
                                 .clicked()
                             {
@@ -381,7 +383,13 @@ impl App {
                                     );
                                     if self.transcribe.view == ResultView::GuitarTab
                                         && let Some(tab) = &guitar_tab
-                                        && ui.add(Button::secondary("Copy tab").small()).clicked()
+                                        && ui
+                                            .add(
+                                                Button::secondary("Copy tab")
+                                                    .icon(Icon::Copy)
+                                                    .small(),
+                                            )
+                                            .clicked()
                                     {
                                         copy_tab = Some(tab.clone());
                                     }
