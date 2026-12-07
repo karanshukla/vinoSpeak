@@ -424,12 +424,12 @@ impl App {
 
     /// The page's title up in the window's bar: the chosen file, Separate,
     /// Transcribe, Settings or About.
-    fn bar_title(&self, ui: &mut egui::Ui) {
+    fn bar_title(&mut self, ui: &mut egui::Ui) {
         if let Some(name) = self.page_title() {
             let title = widgets::title(ui, name);
             a11y::heading(&title, name, 2);
-        } else if let Some(hit) = &self.selected {
-            reader::title_line(ui, hit);
+        } else if let Some(hit) = self.selected.clone() {
+            self.reader_title_row(ui, &hit);
         }
     }
 

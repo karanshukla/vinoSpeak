@@ -102,25 +102,16 @@ impl App {
             })
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.spacing_mut().item_spacing.y = 4.0;
+                if !bar {
+                    ui.horizontal(|ui| self.reader_title_row(ui, &hit));
+                }
                 ui.horizontal(|ui| {
-                    if ui
-                        .add(
-                            widgets::Button::ghost("Files")
-                                .icon(vino_ui::icons::Icon::ArrowLeft)
-                                .small(),
-                        )
-                        .clicked()
-                    {
-                        self.listing = true;
-                    }
-                    if !bar {
-                        ui.add_space(6.0);
-                        title_line(ui, &hit);
-                    }
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    kind_tag(ui, hit.kind);
+                    path_line(ui, &hit);
                 });
-                path_line(ui, &hit);
-                ui.add_space(12.0);
+                ui.add_space(10.0);
                 self.player(ui, &hit);
                 self.status_line(ui);
             });
@@ -271,26 +262,47 @@ impl App {
             }
         }
     }
+
+    /// Back to Files plus the chosen file's title, in a horizontal `ui`: up in
+    /// the window's bar on wide windows, or at the top of the reader otherwise.
+    pub(super) fn reader_title_row(&mut self, ui: &mut egui::Ui, hit: &Hit) {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        if ui
+            .add(
+                widgets::Button::ghost("Files")
+                    .icon(vino_ui::icons::Icon::ArrowLeft)
+                    .small(),
+            )
+            .clicked()
+        {
+            self.listing = true;
+        }
+        let title = ui
+            .add(
+                egui::Label::new(RichText::new(&hit.name).size(22.0).family(theme::bold()))
+                    .truncate()
+                    .selectable(false),
+            )
+            .on_hover_text(&hit.name);
+        a11y::heading(&title, &hit.name, 2);
+    }
 }
 
-/// The file's name with what kind it is, in a horizontal `ui`: the page's
-/// title, here or up in the window's bar.
-pub(super) fn title_line(ui: &mut egui::Ui, hit: &Hit) {
-    ui.spacing_mut().item_spacing.x = 10.0;
-    let title = ui.add(
-        egui::Label::new(RichText::new(&hit.name).size(22.0).family(theme::bold()))
-            .truncate()
-            .selectable(false),
-    );
-    a11y::heading(&title, &hit.name, 2);
-    kind_tag(ui, hit.kind);
+fn short_path(path: &std::path::Path) -> String {
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty())
+        && let Ok(rel) = path.strip_prefix(home)
+    {
+        return format!("~/{}", rel.display());
+    }
+    path.display().to_string()
 }
 
 fn path_line(ui: &mut egui::Ui, hit: &Hit) {
     let p = theme::palette(ui.ctx());
-    let path = hit.path.display().to_string();
-    ui.add(egui::Label::new(RichText::new(&path).monospace().color(p.muted)).truncate())
-        .on_hover_text(path);
+    let full = hit.path.display().to_string();
+    let shown = short_path(&hit.path);
+    ui.add(egui::Label::new(RichText::new(shown).monospace().color(p.muted)).truncate())
+        .on_hover_text(full);
 }
 
 #[cfg(test)]
