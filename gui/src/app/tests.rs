@@ -487,7 +487,8 @@ fn the_recent_list_stops_at_twenty() {
     };
     let mut h = window(&scratch, index);
     wait_for(&mut h, "Some notes.");
-    assert!(shows(&h, "note19.md"));
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "note19.md");
     assert!(!shows(&h, "note20.md"));
 }
 
@@ -500,6 +501,8 @@ fn clicking_a_file_previews_it() {
     ]);
     let mut h = window(&scratch, index);
     wait_for(&mut h, "First file.");
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "second.md");
     h.get_by_label("second.md").click();
     wait_for(&mut h, "Second file.");
     assert!(!shows(&h, "First file."));
@@ -700,8 +703,9 @@ fn without_vinosearch_the_sessions_on_disk_are_listed_and_search_is_off() {
     scratch.session_on_disk("2026-10-27-140512.vwsession", "session_v1.vwsession");
     let mut h = window(&scratch, without_vinosearch());
     wait_for(&mut h, "The summary of the session.");
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "vinoWhisper sessions");
     assert!(shows(&h, "Search and PDFs require vinoSearch."));
-    assert!(shows(&h, "vinoWhisper sessions"));
     assert!(shows(&h, "Local captioning on the NPU"));
     let search = h.get_by_label("Search");
     assert!(search.accesskit_node().is_disabled(), "search is off");
@@ -809,6 +813,10 @@ fn about_shows_the_other_apps_until_a_file_is_picked() {
     wait_for(&mut h, "Learn more vinoSearch");
     assert!(shows(&h, "vinopilot.ca"));
     assert!(!shows(&h, "Learn more vinoSpeak"));
+    h.get_by_role_and_label(Role::Tab, "Read").click();
+    wait_for(&mut h, "First file.");
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "second.md");
     h.get_by_label("second.md").click();
     wait_for(&mut h, "Second file.");
     assert!(!shows(&h, "Learn more vinoSearch"));
@@ -867,7 +875,7 @@ fn after_a_delete_the_next_reading_starts_a_worker_again() {
     let mut h = settings_with_a_model(&scratch);
     confirm_delete(&mut h);
     wait_for(&mut h, "First read downloads ~160 MB.");
-    h.get_by_label("notes.md").click();
+    h.get_by_role_and_label(Role::Tab, "Read").click();
     wait_for(&mut h, "Some notes.");
     h.get_by_role_and_label(Role::Button, "Read aloud").click();
     last_speak(&mut h, &scratch);
@@ -1505,6 +1513,8 @@ fn space_in_the_search_box_is_typed_not_a_pause() {
     let mut h = notes_window(&scratch, "A long read.");
     h.get_by_role_and_label(Role::Button, "Read aloud").click();
     wait_for(&mut h, "Stop");
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "Recently changed");
     h.get_by_role(Role::TextInput).focus();
     h.run_steps(3);
     h.key_press(egui::Key::Space);
