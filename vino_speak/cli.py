@@ -36,7 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vinospeak",
         description="Synthesize speech with Kokoro-82M INT8 on an OpenVINO device.",
-        epilog="Optional music subcommands (vinospeak[music]): separate, notes, pitch, check, slow. "
+        epilog="Optional music subcommands (vinospeak[music]): separate, notes, pitch, check, slow, play. "
         "Run 'vinospeak <subcommand> --help' for options. "
         "To speak one of those words, put -- before it: vinospeak -- check.",
     )

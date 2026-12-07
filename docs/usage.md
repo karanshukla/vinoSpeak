@@ -220,22 +220,28 @@ By default the server binds only to `127.0.0.1`. To bind to another address, set
 ## Music
 
 Install the optional extra (`uv tool install --python 3.14 'vinospeak[music]'`)
-for five subcommands. None of them needs PyTorch or TensorFlow.
+for six subcommands. None of them needs PyTorch or TensorFlow.
 
 ```bash
-vinospeak separate song.mp3              # drums, bass, other, vocals into song_stems/ (GPU)
+vinospeak separate song.mp3              # drums, bass, other, vocals into song_stems/ (NPU + GPU)
 vinospeak separate song.mp3 --model htdemucs_6s --stems guitar,piano
+vinospeak play song_stems/vocals.wav song_stems/drums.wav  # mix and play stems locally
 vinospeak notes bass.wav -o bass.mid     # polyphonic notes with Basic Pitch (NPU)
 vinospeak pitch vocal.wav                # one melody line with pYIN (CPU), E1 and up by default
 vinospeak slow solo.wav --speed 0.5      # same pitch, half speed (needs ffmpeg)
 vinospeak check solo.wav mine.mid        # the clip, your MIDI, then both together
 ```
 
-`separate` defaults to the GPU: the HTDemucs network did not finish compiling for
-the NPU. `--start` and `--end` limit any of them to part of the file.
+`separate` runs htdemucs's encoder and decoder on the NPU and its transformer,
+which the NPU can't compile, on the GPU (the CPU without one); a whole song
+takes about as long as `--device GPU`. `htdemucs_6s` has no NPU split and runs
+on the GPU. `--start` and `--end` limit any of them to part
+of the file. Pass
+`--serve` to `play` for the JSON-line stem-mixing protocol used by the desktop
+GUI.
 
 The first word picks the subcommand, so `vinospeak check` runs `check`. To speak
-one of these five words, put `--` before it: `vinospeak -- check`. A sentence
+one of these six words, put `--` before it: `vinospeak -- check`. A sentence
 that starts with one (`vinospeak "check the oven"`) is spoken as usual.
 
 The HTDemucs and Basic Pitch models are downloaded on first use to

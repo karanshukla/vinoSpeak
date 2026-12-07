@@ -1,13 +1,13 @@
 """Stem separation with HTDemucs / htdemucs_6s on OpenVINO without PyTorch.
 
 STFT, iSTFT and complex-as-channels (CaC) packing stay in NumPy (`stft.py`) so
-OpenVINO only runs the real-valued network. Defaults to GPU because HTDemucs
-does not compile cleanly on the NPU.
+OpenVINO only runs the real-valued network. htdemucs defaults to the NPU as
+three pieces: encoder and decoder on the NPU, the cross-transformer (which
+doesn't compile for it) on the GPU. htdemucs_6s has no split and defaults to the GPU.
 """
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     import numpy as np
 
 SAMPLE_RATE = 44100
-DEFAULT_DEVICE = "GPU"
 DEFAULT_MODEL = "htdemucs"
 DEFAULT_SEGMENT_S = 7.8
 DEFAULT_OVERLAP = 0.25
@@ -37,6 +36,8 @@ MODELS: dict[str, tuple[str, ...]] = {
     "htdemucs": STEMS_4,
     "htdemucs_6s": STEMS_6,
 }
+SPLIT_MODELS = frozenset({"htdemucs"})
+SPLIT_PIECES = ("split/enc.xml", "split/mid.xml", "split/dec.xml")
 
 
 def _ir_candidates(model_name: str) -> tuple[str, ...]:
@@ -79,6 +80,49 @@ def _compile_config(device: str) -> dict[str, str]:
     return {"INFERENCE_PRECISION_HINT": "f32"} if device.upper().startswith("GPU") else {}
 
 
+def default_device(model_name: str) -> str:
+    """NPU where the model has an encoder/transformer/decoder split, GPU otherwise."""
+    return "NPU" if model_name in SPLIT_MODELS else "GPU"
+
+
+def _transformer_device(core: Any) -> str:
+    """The cross-transformer doesn't compile for the NPU; it goes to the GPU, or the CPU without one."""
+    return "GPU" if any(d.startswith("GPU") for d in core.available_devices) else "CPU"
+
+
+Forward = Callable[["np.ndarray"], list["np.ndarray"]]
+
+
+def _outputs(compiled: Any, raw: Any) -> list[np.ndarray]:
+    return [raw[port] for port in compiled.outputs]
+
+
+def _feed(compiled: Any, batch_wave: np.ndarray) -> list[np.ndarray]:
+    """The waveform and its complex-as-channels spectrogram, in the IR's input order:
+    3-D is the waveform `(B, 2, L)`, 4-D the spectrogram `(B, 4, F, T)`."""
+    if len(compiled.inputs) < 2:
+        return [batch_wave]
+    cac = complex_to_channels(htdemucs_spec(batch_wave))
+    first_rank = len(compiled.inputs[0].get_partial_shape())
+    return [batch_wave, cac] if first_rank == 3 else [cac, batch_wave]
+
+
+def _whole_graph(compiled: Any) -> Forward:
+    return lambda batch_wave: _outputs(compiled, compiled(_feed(compiled, batch_wave)))
+
+
+def _split_graph(encoder: Any, transformer: Any, decoder: Any) -> Forward:
+    """The decoder takes the transformer's two outputs, then the rest of the encoder's
+    (pinned by `test_music_engines.py::test_split_separator_chains_the_pieces`)."""
+
+    def forward(batch_wave: np.ndarray) -> list[np.ndarray]:
+        encoded = _outputs(encoder, encoder(_feed(encoder, batch_wave)))
+        mixed = _outputs(transformer, transformer(encoded[:2]))
+        return _outputs(decoder, decoder(mixed + encoded[2:]))
+
+    return forward
+
+
 class Separator:
     """Loaded HTDemucs OpenVINO pipeline for 4- or 6-stem separation."""
 
@@ -86,49 +130,48 @@ class Separator:
         self,
         model_name: str = DEFAULT_MODEL,
         *,
-        device: str = DEFAULT_DEVICE,
+        device: str | None = None,
         model_dir: Path | None = None,
         segment_s: float = DEFAULT_SEGMENT_S,
     ) -> None:
         if model_name not in MODELS:
             known = ", ".join(MODELS)
             raise ValueError(f"Unknown separation model {model_name!r}; choose from {known}.")
-        if device.upper() == "NPU":
-            print(
-                "Warning: HTDemucs is slow or fails to compile on NPU; GPU is recommended.",
-                file=sys.stderr,
+        device = device or default_device(model_name)
+        on_npu = device.upper() == "NPU"
+        if on_npu and model_name not in SPLIT_MODELS:
+            raise ValueError(
+                f"{model_name} has no NPU split, and its whole graph doesn't compile for the NPU; "
+                "use --device GPU or CPU."
             )
         self.model_name = model_name
         self.stems = MODELS[model_name]
         resolved_dir = ensure_music_model("htdemucs-ov", HTDEMUCS_PINS, model_dir=model_dir)
-        ir_path = find_ir(resolved_dir, _ir_candidates(model_name))
         core = open_core(device)
-        self._compiled = core.compile_model(str(ir_path), device, _compile_config(device))
-        self._dual_input = len(self._compiled.inputs) >= 2
+        if on_npu:
+            transformer_device = _transformer_device(core)
+            encoder, transformer, decoder = (
+                core.compile_model(str(resolved_dir / piece), dev, _compile_config(dev))
+                for piece, dev in zip(SPLIT_PIECES, ("NPU", transformer_device, "NPU"), strict=True)
+            )
+            self._forward = _split_graph(encoder, transformer, decoder)
+            shaped = encoder
+        else:
+            ir_path = find_ir(resolved_dir, _ir_candidates(model_name))
+            shaped = core.compile_model(str(ir_path), device, _compile_config(device))
+            self._forward = _whole_graph(shaped)
         fallback_samples = round(segment_s * SAMPLE_RATE)
-        self.segment_samples = _static_segment_samples(self._compiled, fallback_samples)
+        self.segment_samples = _static_segment_samples(shaped, fallback_samples)
 
     def _run_segment(self, segment: np.ndarray) -> np.ndarray:
         """Run one `(2, segment_samples)` stereo chunk through OpenVINO + NumPy iSTFT."""
         import numpy
 
         batch_wave = segment[numpy.newaxis, :, :].astype(numpy.float32, copy=False)
-        if not self._dual_input:
-            raw = self._compiled([batch_wave])
-            out = numpy.asarray(raw[self._compiled.output(0)], dtype=numpy.float32)
-            return numpy.asarray(out[0], dtype=numpy.float32)
-
-        spec = htdemucs_spec(batch_wave)
-        cac = complex_to_channels(spec)
-        # Match input order by rank: 3-D is waveform (B, 2, L), 4-D is spectrogram (B, 4, F, T).
-        first_rank = len(self._compiled.inputs[0].get_partial_shape())
-        inputs = [batch_wave, cac] if first_rank == 3 else [cac, batch_wave]
-        outputs = self._compiled(inputs)
-
         wave_out: np.ndarray | None = None
         spec_out: np.ndarray | None = None
-        for idx in range(len(self._compiled.outputs)):
-            arr = numpy.asarray(outputs[self._compiled.output(idx)], dtype=numpy.float32)
+        for raw in self._forward(batch_wave):
+            arr = numpy.asarray(raw, dtype=numpy.float32)
             if arr.ndim == 4:
                 wave_out = arr[0]
             elif arr.ndim == 5:
@@ -204,7 +247,7 @@ def separate_file(
     model_name: str = DEFAULT_MODEL,
     stems: Sequence[str] | None = None,
     audio_format: str = ".wav",
-    device: str = DEFAULT_DEVICE,
+    device: str | None = None,
     model_dir: Path | None = None,
     overlap: float = DEFAULT_OVERLAP,
     start: float | None = None,

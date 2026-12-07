@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
 Name=vinoSpeak
-GenericName=Read Files Aloud
-Comment=Find files with vinoSearch and read them aloud locally
+GenericName=Local AI Audio Tooling
+Comment=Local AI audio tooling: read files aloud, separate stems, and transcribe notes
 Exec=@EXEC@
 Icon=dev.vinospeak.Listen
 Terminal=false
-Categories=Utility;Accessibility;
-Keywords=speech;tts;read aloud;kokoro;vinosearch;
+Categories=AudioVideo;Audio;Utility;Accessibility;
+Keywords=audio;speech;tts;read aloud;stems;separate;transcribe;midi;kokoro;vinosearch;
 StartupWMClass=dev.vinospeak.Listen

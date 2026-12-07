@@ -1,11 +1,19 @@
-# vinospeak-gui (proof of concept)
+# vinospeak-gui
 
-Desktop window for finding files with
-[vinoSearch](https://github.com/karanshukla/vinoSearch), previewing the text
-vinoSpeak will read, and listening to it. The GUI queries vinoSearch over D-Bus
-(via its GNOME search provider, which works on any desktop) and delegates all
-speech synthesis to the `vinospeak` CLI so the window process never loads a
-model itself.
+Desktop window for vinoSpeak's local AI audio tooling:
+
+- **Read:** Find files with [vinoSearch](https://github.com/karanshukla/vinoSearch)
+  (or open/drop files and vinoWhisper sessions), preview the spoken text, and
+  read aloud or export audio via `vinospeak`.
+- **Separate:** Split audio files into 4 or 6 stems with HTDemucs (`vinospeak[music]`),
+  audition with live per-stem **Solo** / **Mute** and volume via `vinospeak play --serve`,
+  export individual stems or the current mix, or send a stem straight to Transcribe.
+- **Transcribe:** Pick an optional time region, detect polyphonic notes (`notes`)
+  or monophonic pitch (`pitch`), inspect notes on a piano roll, table, or 6-string
+  guitar tab, audition `check` / `slow` clips, and export MIDI.
+
+The window never loads an AI model itself; all inference and audio playback run
+through the `vinospeak` CLI.
 
 ## Running and installing
 

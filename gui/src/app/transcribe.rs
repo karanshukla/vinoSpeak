@@ -1,0 +1,778 @@
+//! The Transcribe page: pick an audio file and optional time region, detect
+//! polyphonic notes (`vinospeak notes`) or monophonic pitch (`vinospeak pitch`),
+//! inspect note names on a piano roll and table, and export MIDI.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+
+use eframe::egui::{self, Pos2, Rect, Sense, Stroke, vec2};
+use vino_ui::a11y;
+use vino_ui::icons::Icon;
+use vino_ui::theme;
+use vino_ui::widgets::{self, Button, Row, Tone};
+
+use super::{App, Page, Reply, save};
+use crate::music::{
+    self, DetectedNote, MixerEvent, StemMixer, TranscribeMode, format_guitar_tab, format_note_time,
+    parse_region,
+};
+use crate::open;
+
+pub(super) const TITLE: &str = "Transcribe";
+
+const MODES: [(TranscribeMode, &str); 2] = [
+    (TranscribeMode::Polyphonic, "Polyphonic"),
+    (TranscribeMode::Monophonic, "Monophonic"),
+];
+const SLOW_SPEEDS: [(f32, &str); 2] = [(0.5, "0.5×"), (0.75, "0.75×")];
+const RESULT_VIEWS: [(ResultView, &str); 2] = [
+    (ResultView::Notes, "Notes"),
+    (ResultView::GuitarTab, "Guitar tab"),
+];
+const TIME_WIDTH: f32 = 88.0;
+const PIANO_ROLL_HEIGHT: f32 = 120.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ResultView {
+    Notes,
+    GuitarTab,
+}
+
+pub(super) struct TranscribeState {
+    pub(super) file: Option<PathBuf>,
+    pub(super) mode: TranscribeMode,
+    pub(super) slow_speed: f32,
+    pub(super) view: ResultView,
+    pub(super) start_text: String,
+    pub(super) end_text: String,
+    pub(super) generation: u64,
+    pub(super) running: bool,
+    pub(super) exporting: bool,
+    pub(super) slowing: bool,
+    pub(super) checking: bool,
+    pub(super) progress: Option<(usize, usize)>,
+    pub(super) notes: Vec<DetectedNote>,
+    pub(super) has_result: bool,
+    pub(super) mixer: Option<(StemMixer, mpsc::Receiver<MixerEvent>)>,
+    pub(super) playing: bool,
+    pub(super) status: Option<String>,
+    pub(super) error: Option<String>,
+}
+
+impl Default for TranscribeState {
+    fn default() -> Self {
+        Self {
+            file: None,
+            mode: TranscribeMode::Polyphonic,
+            slow_speed: 0.75,
+            view: ResultView::Notes,
+            start_text: String::new(),
+            end_text: String::new(),
+            generation: 0,
+            running: false,
+            exporting: false,
+            slowing: false,
+            checking: false,
+            progress: None,
+            notes: Vec::new(),
+            has_result: false,
+            mixer: None,
+            playing: false,
+            status: None,
+            error: None,
+        }
+    }
+}
+
+fn file_label(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Compact piano-roll strip painting detected notes by time (x) and MIDI pitch (y).
+fn piano_roll(ui: &mut egui::Ui, notes: &[DetectedNote]) {
+    if notes.is_empty() {
+        return;
+    }
+    let p = theme::palette(ui.ctx());
+    let width = ui.available_width().max(120.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(width, PIANO_ROLL_HEIGHT), Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let painter = ui.painter();
+    painter.rect_filled(rect, 6.0, p.field);
+    painter.rect_stroke(
+        rect,
+        6.0,
+        Stroke::new(1.0_f32, p.rule),
+        egui::StrokeKind::Inside,
+    );
+
+    let min_t = notes.iter().map(|n| n.start).fold(f64::INFINITY, f64::min);
+    let max_t = notes
+        .iter()
+        .map(|n| n.end)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let span_t = (max_t - min_t).max(0.1);
+
+    let min_p = notes
+        .iter()
+        .map(|n| n.pitch)
+        .min()
+        .unwrap_or(48)
+        .saturating_sub(2);
+    let max_p = notes
+        .iter()
+        .map(|n| n.pitch)
+        .max()
+        .unwrap_or(72)
+        .saturating_add(2);
+    let span_p = (max_p.saturating_sub(min_p)).max(12) as f32;
+
+    let inner = rect.shrink(6.0);
+    let note_h = (inner.height() / span_p).clamp(3.0, 10.0);
+    for note in notes {
+        let x0 = inner.left() + (((note.start - min_t) / span_t) as f32) * inner.width();
+        let x1 = (inner.left() + (((note.end - min_t) / span_t) as f32) * inner.width())
+            .max(x0 + 3.0)
+            .min(inner.right());
+        let y_frac = (note.pitch.saturating_sub(min_p) as f32) / span_p;
+        let y_center = inner.bottom() - y_frac * inner.height();
+        let bar = Rect::from_min_max(
+            Pos2::new(x0, (y_center - note_h / 2.0).max(inner.top())),
+            Pos2::new(x1, (y_center + note_h / 2.0).min(inner.bottom())),
+        );
+        painter.rect_filled(bar, 2.0, p.accent);
+    }
+}
+
+impl App {
+    pub(super) fn set_transcribe_file(&mut self, path: PathBuf) {
+        self.transcribe.mixer = None;
+        self.transcribe.playing = false;
+        self.transcribe.notes.clear();
+        self.transcribe.has_result = false;
+        self.transcribe.error = None;
+        self.transcribe.status = None;
+        self.transcribe.file = Some(path);
+    }
+
+    pub(super) fn transcribe_page(&mut self, ui: &mut egui::Ui, bar: bool) {
+        let mut ask_file = false;
+        let mut start_transcribe = false;
+        let mut toggle_preview = false;
+        let mut export_midi = false;
+        let mut save_slow = false;
+        let mut run_check = false;
+        let mut copy_tab: Option<String> = None;
+
+        widgets::page_scroll(ui, TITLE, widgets::CONTENT_MAX, |ui| {
+            if !bar {
+                let title = widgets::title(ui, TITLE);
+                a11y::heading(&title, TITLE, 2);
+            }
+
+            if let Some(err) = self.transcribe.error.clone() {
+                widgets::banner(ui, Tone::Error, &err, |_| {});
+                ui.add_space(10.0);
+            }
+
+            widgets::group_label(ui, "Audio");
+            widgets::group_help(
+                ui,
+                "Detect notes with Basic Pitch (NPU backbone) or monophonic pitch with pYIN.",
+            );
+            widgets::group(ui, |ui| {
+                let (file_title, file_help) = match &self.transcribe.file {
+                    Some(path) => (file_label(path), path.display().to_string()),
+                    None => (
+                        "No audio file selected".to_owned(),
+                        "Choose or drop an audio file (or send a stem from Separate).".to_owned(),
+                    ),
+                };
+                Row::new(&file_title).help(&file_help).show(ui, |ui, _| {
+                    if ui
+                        .add_enabled(
+                            !self.transcribe.running,
+                            Button::secondary("Choose audio…").icon(Icon::Folder),
+                        )
+                        .clicked()
+                    {
+                        ask_file = true;
+                    }
+                });
+
+                Row::new("Mode")
+                    .help("Polyphonic for chords/instruments; Monophonic for vocals or bass.")
+                    .show(ui, |ui, _| {
+                        ui.add_enabled_ui(!self.transcribe.running, |ui| {
+                            widgets::segmented(
+                                ui,
+                                "Transcription mode",
+                                &mut self.transcribe.mode,
+                                &MODES,
+                            );
+                        });
+                    });
+
+                Row::new("Region (optional)")
+                    .help("Seconds or m:ss; pick a riff or chorus to transcribe.")
+                    .show(ui, |ui, _| {
+                        ui.add_enabled_ui(!self.transcribe.running, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 8.0;
+                                ui.add(widgets::field(
+                                    &mut self.transcribe.start_text,
+                                    "Start",
+                                    TIME_WIDTH,
+                                ));
+                                widgets::muted(ui, "to");
+                                ui.add(widgets::field(
+                                    &mut self.transcribe.end_text,
+                                    "End",
+                                    TIME_WIDTH,
+                                ));
+                                let can_preview = self.transcribe.file.is_some();
+                                let label = if self.transcribe.playing {
+                                    "Stop"
+                                } else {
+                                    "Preview"
+                                };
+                                let icon = if self.transcribe.playing {
+                                    Icon::Stop
+                                } else {
+                                    Icon::Play
+                                };
+                                if ui
+                                    .add_enabled(
+                                        can_preview,
+                                        Button::secondary(label).icon(icon).small(),
+                                    )
+                                    .clicked()
+                                {
+                                    toggle_preview = true;
+                                }
+                            });
+                        });
+                    });
+
+                Row::new("Practice clip")
+                    .help("Save a pitch-preserving slowed clip of this region (needs ffmpeg).")
+                    .show(ui, |ui, _| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            ui.add_enabled_ui(!self.transcribe.slowing, |ui| {
+                                widgets::segmented(
+                                    ui,
+                                    "Slow speed",
+                                    &mut self.transcribe.slow_speed,
+                                    &SLOW_SPEEDS,
+                                );
+                            });
+                            let label = if self.transcribe.slowing {
+                                "Slowing…"
+                            } else {
+                                "Save slow clip…"
+                            };
+                            let ready = self.transcribe.file.is_some() && !self.transcribe.slowing;
+                            if ui
+                                .add_enabled(ready, Button::secondary(label).small())
+                                .clicked()
+                            {
+                                save_slow = true;
+                            }
+                        });
+                    });
+
+                let run_help = if self.transcribe.running {
+                    match self.transcribe.progress {
+                        Some((done, total)) if total > 0 => {
+                            format!("Transcribing window {done} of {total}…")
+                        }
+                        _ => "Running note transcription…".to_owned(),
+                    }
+                } else if let Some(status) = &self.transcribe.status {
+                    status.clone()
+                } else {
+                    "Requires vinospeak[music].".to_owned()
+                };
+                Row::new("Run").help(&run_help).show(ui, |ui, _| {
+                    if self.transcribe.running {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            widgets::spinner(ui);
+                            if let Some((done, total)) = self.transcribe.progress
+                                && total > 0
+                            {
+                                widgets::progress(ui, done as f32 / total as f32, 120.0);
+                            }
+                        });
+                    } else {
+                        let ready = self.transcribe.file.is_some();
+                        if ui
+                            .add_enabled(ready, Button::primary("Transcribe"))
+                            .clicked()
+                        {
+                            start_transcribe = true;
+                        }
+                    }
+                });
+            });
+
+            if self.transcribe.has_result {
+                ui.add_space(16.0);
+                widgets::group_label(ui, "Notes");
+                let count = self.transcribe.notes.len();
+                let summary = match count {
+                    0 => "No notes detected in this region.".to_owned(),
+                    1 => "1 note detected".to_owned(),
+                    n => format!("{n} notes detected"),
+                };
+                let guitar_tab = format_guitar_tab(&self.transcribe.notes);
+                widgets::group(ui, |ui| {
+                    Row::new("Detected notes").help(&summary).show(ui, |ui, _| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            let can_check = count > 0 && !self.transcribe.checking;
+                            let check_label = if self.transcribe.checking {
+                                "Rendering…"
+                            } else {
+                                "Verify by ear"
+                            };
+                            if ui
+                                .add_enabled(
+                                    can_check,
+                                    Button::secondary(check_label)
+                                        .icon(Icon::Headphones)
+                                        .small(),
+                                )
+                                .clicked()
+                            {
+                                run_check = true;
+                            }
+                            let can_export = count > 0 && !self.transcribe.exporting;
+                            let label = if self.transcribe.exporting {
+                                "Exporting…"
+                            } else {
+                                "Export MIDI…"
+                            };
+                            if ui
+                                .add_enabled(can_export, Button::tonal(label).icon(Icon::Download))
+                                .clicked()
+                            {
+                                export_midi = true;
+                            }
+                        });
+                    });
+
+                    if count > 0 {
+                        widgets::group_section(ui, |ui| {
+                            piano_roll(ui, &self.transcribe.notes);
+                            if guitar_tab.is_some() {
+                                ui.add_space(4.0);
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 8.0;
+                                    widgets::segmented(
+                                        ui,
+                                        "Result view",
+                                        &mut self.transcribe.view,
+                                        &RESULT_VIEWS,
+                                    );
+                                    if self.transcribe.view == ResultView::GuitarTab
+                                        && let Some(tab) = &guitar_tab
+                                        && ui
+                                            .add(
+                                                Button::secondary("Copy tab")
+                                                    .icon(Icon::Copy)
+                                                    .small(),
+                                            )
+                                            .clicked()
+                                    {
+                                        copy_tab = Some(tab.clone());
+                                    }
+                                });
+                            }
+                            ui.add_space(4.0);
+                            if self.transcribe.view == ResultView::GuitarTab
+                                && let Some(tab) = &guitar_tab
+                            {
+                                egui::ScrollArea::both()
+                                    .id_salt("transcribe-guitar-tab")
+                                    .max_height(260.0)
+                                    .show(ui, |ui| {
+                                        widgets::mono(ui, tab);
+                                    });
+                            } else {
+                                egui::ScrollArea::vertical()
+                                    .id_salt("transcribe-notes-list")
+                                    .max_height(260.0)
+                                    .show(ui, |ui| {
+                                        ui.spacing_mut().item_spacing.y = 4.0;
+                                        for note in &self.transcribe.notes {
+                                            ui.horizontal(|ui| {
+                                                ui.spacing_mut().item_spacing.x = 10.0;
+                                                widgets::tag(ui, Tone::Neutral, &note.name);
+                                                widgets::mono(
+                                                    ui,
+                                                    &format!(
+                                                        "{} – {}",
+                                                        format_note_time(note.start),
+                                                        format_note_time(note.end)
+                                                    ),
+                                                );
+                                                widgets::small(
+                                                    ui,
+                                                    format!(
+                                                        "MIDI {} · vel {}",
+                                                        note.pitch, note.velocity
+                                                    ),
+                                                );
+                                            });
+                                        }
+                                    });
+                            }
+                        });
+                    }
+                });
+            }
+
+            if let Some(status) = &self.transcribe.status
+                && !self.transcribe.running
+            {
+                ui.add_space(8.0);
+                a11y::live(&widgets::small(ui, status));
+            }
+        });
+
+        let ctx = ui.ctx().clone();
+        if ask_file {
+            self.ask_for_audio_file(&ctx, Page::Transcribe);
+        }
+        if toggle_preview {
+            self.toggle_transcribe_preview();
+        }
+        if save_slow {
+            self.ask_where_to_save_slow(&ctx);
+        }
+        if start_transcribe {
+            self.start_transcription(&ctx, None);
+        }
+        if run_check {
+            self.start_verify_check(&ctx);
+        }
+        if export_midi {
+            self.ask_where_to_export_midi(&ctx);
+        }
+        if let Some(tab) = copy_tab {
+            ctx.copy_text(tab);
+            self.transcribe.status = Some("Copied guitar tab to clipboard.".to_owned());
+        }
+    }
+
+    fn toggle_transcribe_preview(&mut self) {
+        if self.transcribe.playing {
+            self.transcribe.mixer = None;
+            self.transcribe.playing = false;
+            return;
+        }
+        let Some(path) = self.transcribe.file.clone() else {
+            return;
+        };
+        let (start, end) =
+            match parse_region(&self.transcribe.start_text, &self.transcribe.end_text) {
+                Ok(region) => region,
+                Err(err) => {
+                    self.transcribe.error = Some(err.to_string());
+                    return;
+                }
+            };
+        self.transcribe.error = None;
+        let vol = if self.muted { 0.0 } else { self.volume };
+        let inputs = vec![("audio".to_owned(), path)];
+        match StemMixer::spawn(
+            &self.vinospeak,
+            &inputs,
+            self.output.as_deref(),
+            vol,
+            start,
+            end,
+        ) {
+            Ok((mut mixer, rx)) => {
+                mixer.play();
+                self.transcribe.mixer = Some((mixer, rx));
+                self.transcribe.playing = true;
+            }
+            Err(err) => {
+                self.transcribe.error = Some(err.to_string());
+            }
+        }
+    }
+
+    fn start_transcription(&mut self, ctx: &egui::Context, output_midi: Option<PathBuf>) {
+        let Some(input) = self.transcribe.file.clone() else {
+            return;
+        };
+        let (start, end) =
+            match parse_region(&self.transcribe.start_text, &self.transcribe.end_text) {
+                Ok(region) => region,
+                Err(err) => {
+                    self.transcribe.error = Some(err.to_string());
+                    return;
+                }
+            };
+        self.transcribe.error = None;
+        if output_midi.is_some() {
+            self.transcribe.exporting = true;
+        } else {
+            self.transcribe.running = true;
+            self.transcribe.progress = None;
+            self.transcribe.status = None;
+        }
+        self.transcribe.generation += 1;
+
+        let generation = self.transcribe.generation;
+        let mode = self.transcribe.mode;
+        let vinospeak = self.vinospeak.clone();
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        let prog_tx = tx.clone();
+        let prog_ctx = ctx.clone();
+
+        std::thread::spawn(move || {
+            let res = music::run_transcribe(
+                &vinospeak,
+                &input,
+                mode,
+                output_midi.as_deref(),
+                start,
+                end,
+                move |done, total| {
+                    let _ = prog_tx.send(Reply::TranscribeProgress(generation, done, total));
+                    prog_ctx.request_repaint();
+                },
+            );
+            let _ = tx.send(Reply::Transcribed(generation, output_midi, res));
+            ctx.request_repaint();
+        });
+    }
+
+    pub(super) fn on_transcribe_progress(&mut self, generation: u64, done: usize, total: usize) {
+        if generation == self.transcribe.generation {
+            self.transcribe.progress = Some((done, total));
+        }
+    }
+
+    pub(super) fn on_transcribed(
+        &mut self,
+        generation: u64,
+        output_midi: Option<PathBuf>,
+        result: anyhow::Result<Vec<DetectedNote>>,
+    ) {
+        if generation != self.transcribe.generation {
+            return;
+        }
+        self.transcribe.running = false;
+        self.transcribe.exporting = false;
+        self.transcribe.progress = None;
+        match result {
+            Ok(notes) => {
+                let count = notes.len();
+                self.transcribe.notes = notes;
+                self.transcribe.has_result = true;
+                self.transcribe.status = match output_midi {
+                    Some(dest) => Some(format!("Exported {count} notes to {}", dest.display())),
+                    None => Some(format!("Found {count} notes")),
+                };
+            }
+            Err(err) => {
+                self.transcribe.error = Some(err.to_string());
+            }
+        }
+    }
+
+    fn ask_where_to_export_midi(&self, ctx: &egui::Context) {
+        let base = self
+            .transcribe
+            .file
+            .as_deref()
+            .and_then(Path::file_stem)
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "notes".to_owned());
+        let name = format!("{base}.mid");
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Reply::ExportMidiTo(open::save_midi_dialog(&name)));
+            ctx.request_repaint();
+        });
+    }
+
+    pub(super) fn on_export_midi_to(
+        &mut self,
+        ctx: &egui::Context,
+        chosen: anyhow::Result<Option<PathBuf>>,
+    ) {
+        match chosen {
+            Ok(Some(dest)) => {
+                let dest = save::with_suffix(dest, "mid");
+                self.start_transcription(ctx, Some(dest));
+            }
+            Ok(None) => {}
+            Err(err) => self.transcribe.error = Some(err.to_string()),
+        }
+    }
+
+    fn ask_where_to_save_slow(&self, ctx: &egui::Context) {
+        let base = self
+            .transcribe
+            .file
+            .as_deref()
+            .and_then(Path::file_stem)
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "clip".to_owned());
+        let name = format!("{base}_slow.wav");
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Reply::SaveSlowTo(open::save_dialog(&name, "WAV")));
+            ctx.request_repaint();
+        });
+    }
+
+    pub(super) fn on_save_slow_to(
+        &mut self,
+        ctx: &egui::Context,
+        chosen: anyhow::Result<Option<PathBuf>>,
+    ) {
+        let dest = match chosen {
+            Ok(Some(dest)) => save::with_suffix(dest, "wav"),
+            Ok(None) => return,
+            Err(err) => {
+                self.transcribe.error = Some(err.to_string());
+                return;
+            }
+        };
+        let Some(input) = self.transcribe.file.clone() else {
+            return;
+        };
+        let (start, end) =
+            match parse_region(&self.transcribe.start_text, &self.transcribe.end_text) {
+                Ok(region) => region,
+                Err(err) => {
+                    self.transcribe.error = Some(err.to_string());
+                    return;
+                }
+            };
+        self.transcribe.error = None;
+        self.transcribe.slowing = true;
+        let speed = self.transcribe.slow_speed;
+        let vinospeak = self.vinospeak.clone();
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let res = music::run_slow(&vinospeak, &input, &dest, speed, start, end);
+            let _ = tx.send(Reply::Slowed(res));
+            ctx.request_repaint();
+        });
+    }
+
+    pub(super) fn on_slowed(&mut self, result: anyhow::Result<PathBuf>) {
+        self.transcribe.slowing = false;
+        match result {
+            Ok(dest) => {
+                self.transcribe.status = Some(format!("Saved slowed clip to {}", dest.display()));
+            }
+            Err(err) => self.transcribe.error = Some(err.to_string()),
+        }
+    }
+
+    fn start_verify_check(&mut self, ctx: &egui::Context) {
+        let Some(input) = self.transcribe.file.clone() else {
+            return;
+        };
+        let (start, end) =
+            match parse_region(&self.transcribe.start_text, &self.transcribe.end_text) {
+                Ok(region) => region,
+                Err(err) => {
+                    self.transcribe.error = Some(err.to_string());
+                    return;
+                }
+            };
+        self.transcribe.error = None;
+        self.transcribe.checking = true;
+        let mode = self.transcribe.mode;
+        let vinospeak = self.vinospeak.clone();
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        let pid = std::process::id();
+        std::thread::spawn(move || {
+            let tmp_midi = std::env::temp_dir().join(format!("vinospeak-check-{pid}.mid"));
+            let tmp_wav = std::env::temp_dir().join(format!("vinospeak-check-{pid}.wav"));
+            let res = music::run_transcribe(
+                &vinospeak,
+                &input,
+                mode,
+                Some(&tmp_midi),
+                start,
+                end,
+                |_, _| {},
+            )
+            .and_then(|_| music::run_check(&vinospeak, &input, &tmp_midi, &tmp_wav, start, end));
+            let _ = tx.send(Reply::CheckRendered(res));
+            ctx.request_repaint();
+        });
+    }
+
+    pub(super) fn on_check_rendered(&mut self, result: anyhow::Result<PathBuf>) {
+        self.transcribe.checking = false;
+        match result {
+            Ok(wav) => {
+                let vol = if self.muted { 0.0 } else { self.volume };
+                let inputs = vec![("check".to_owned(), wav)];
+                match StemMixer::spawn(
+                    &self.vinospeak,
+                    &inputs,
+                    self.output.as_deref(),
+                    vol,
+                    None,
+                    None,
+                ) {
+                    Ok((mut mixer, rx)) => {
+                        mixer.play();
+                        self.transcribe.mixer = Some((mixer, rx));
+                        self.transcribe.playing = true;
+                        self.transcribe.status =
+                            Some("Playing original, MIDI, then both together.".to_owned());
+                    }
+                    Err(err) => self.transcribe.error = Some(err.to_string()),
+                }
+            }
+            Err(err) => self.transcribe.error = Some(err.to_string()),
+        }
+    }
+
+    pub(super) fn poll_transcribe_mixer(&mut self, ctx: &egui::Context) {
+        let Some((_, rx)) = &self.transcribe.mixer else {
+            return;
+        };
+        let mut events = Vec::new();
+        while let Ok(ev) = rx.try_recv() {
+            events.push(ev);
+        }
+        for ev in events {
+            match ev {
+                MixerEvent::Done => {
+                    self.transcribe.playing = false;
+                    self.transcribe.mixer = None;
+                }
+                MixerEvent::Error(msg) => {
+                    self.transcribe.playing = false;
+                    self.transcribe.mixer = None;
+                    self.transcribe.error = Some(msg);
+                }
+                _ => {}
+            }
+        }
+        if self.transcribe.playing {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+}

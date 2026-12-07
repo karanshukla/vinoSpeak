@@ -17,6 +17,11 @@ pub(super) struct Model {
     pub(super) error: Option<String>,
     /// What vinospeak said when it last deleted the model.
     pub(super) deleted: Option<String>,
+    /// Bytes on disk for `vinospeak[music]` models (`<cache>/music`).
+    pub(super) music_bytes: Option<u64>,
+    pub(super) music_confirm: bool,
+    pub(super) music_error: Option<String>,
+    pub(super) music_deleted: Option<String>,
 }
 
 impl Model {
@@ -40,11 +45,34 @@ impl Model {
             format!("{} on disk.", model_cache::size(bytes))
         }
     }
+
+    pub(super) fn music_help(&self, bytes: u64, busy: bool) -> String {
+        if let Some(e) = &self.music_error {
+            format!("Couldn't delete music models: {e}")
+        } else if self.music_confirm {
+            format!(
+                "Deletes {} (HTDemucs and Basic Pitch). Re-downloads on next use.",
+                model_cache::size(bytes)
+            )
+        } else if bytes == 0 {
+            "Not downloaded. Downloaded on first Separate or Transcribe run.".to_owned()
+        } else if busy {
+            format!(
+                "{} on disk. Wait for Separate or Transcribe to finish before deleting.",
+                model_cache::size(bytes)
+            )
+        } else {
+            format!("{} on disk.", model_cache::size(bytes))
+        }
+    }
 }
 
 impl App {
     pub(super) fn refresh_model(&mut self) {
-        self.model.bytes = Some(self.cache.as_deref().map_or(0, model_cache::disk_usage));
+        let music = self.cache.as_deref().map_or(0, model_cache::music_bytes);
+        let total = self.cache.as_deref().map_or(0, model_cache::disk_usage);
+        self.model.music_bytes = Some(music);
+        self.model.bytes = Some(total.saturating_sub(music));
     }
 
     /// The voices in the model as it is now: Heart alone once it's deleted,
@@ -98,6 +126,21 @@ impl App {
         }
         self.refresh_model();
         self.refresh_voices();
+    }
+
+    pub(super) fn delete_music_models(&mut self) {
+        self.model.music_confirm = false;
+        let Some(cache) = self.cache.clone() else {
+            return;
+        };
+        match model_cache::delete_music(&cache) {
+            Ok(said) => {
+                self.model.music_deleted = Some(said);
+                self.model.music_error = None;
+            }
+            Err(e) => self.model.music_error = Some(format!("{e:#}")),
+        }
+        self.refresh_model();
     }
 }
 

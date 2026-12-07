@@ -46,6 +46,38 @@ if [ "$1" = "--delete-model" ]; then
     echo "Deleted the model and its compiled cache (2 MB)."
     exit 0
 fi
+if [ "$1" = "separate" ]; then
+    echo '{"event": "progress", "done": 1, "total": 2}' >&2
+    echo '{"event": "progress", "done": 2, "total": 2}' >&2
+    mkdir -p "$dir/stems"
+    : > "$dir/stems/drums.wav"
+    : > "$dir/stems/vocals.wav"
+    printf '{"model":"htdemucs","output_dir":"%s/stems","stems":{"drums":"%s/stems/drums.wav","vocals":"%s/stems/vocals.wav"}}\n' "$dir" "$dir" "$dir"
+    exit 0
+fi
+if [ "$1" = "notes" ] || [ "$1" = "pitch" ]; then
+    echo '{"event": "progress", "done": 1, "total": 1}' >&2
+    echo '[{"start":0.25,"end":0.75,"pitch":69,"name":"A4","velocity":96}]'
+    exit 0
+fi
+if [ "$1" = "check" ]; then
+    echo "Check audio saved."
+    exit 0
+fi
+if [ "$1" = "slow" ]; then
+    echo "Slowed audio saved."
+    exit 0
+fi
+if [ "$1" = "play" ]; then
+    echo '{"event": "ready", "duration": 12.0, "stems": ["drums", "vocals"]}'
+    while read -r line; do
+        printf '%s\n' "$line" >> "$dir/calls"
+        case "$line" in
+        *'"op":"quit"'*) exit 0 ;;
+        esac
+    done
+    exit 0
+fi
 if [ "$1" = "--http" ]; then
     [ -f "$dir/fail-http" ] && { echo "vinospeak: error: [Errno 98] Address already in use" >&2; exit 2; }
     echo "vinoSpeak is serving OpenAI's speech API at http://127.0.0.1:$2/v1 (model loaded in 0.1 s). Ctrl+C stops it." >&2
@@ -289,6 +321,7 @@ fn window_with(
     app.session_dirs = vec![scratch.sessions()];
     app.lexicon = super::lexicon::Pronunciations::at(Some(scratch.0.join("config/lexicon.toml")));
     app.app_title_bar = app_title_bar;
+    app.listing = size.x < vino_ui::widgets::SIDEBAR_FROM;
     // Fonts set in a frame apply from the next; the bold face must exist
     // before the window draws.
     let mut styled = false;
@@ -371,12 +404,13 @@ fn before_a_search_the_recent_files_show_and_the_first_is_previewed() {
     ]);
     let mut h = window(&scratch, index);
     wait_for(&mut h, "Newest notes first.");
-    assert!(shows(&h, "Recently changed"));
-    assert!(shows(&h, "older.md"));
     assert!(
         !shows(&h, "Older text."),
         "only the first file is previewed"
     );
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "Recently changed");
+    assert!(shows(&h, "older.md"));
 }
 
 #[test]
@@ -405,6 +439,9 @@ fn a_search_that_finds_nothing_says_so_and_keeps_the_recent_files() {
     let scratch = Scratch::new();
     let index = FakeIndex::recent(vec![scratch.file("notes.md", "Some notes.")]);
     let mut h = window(&scratch, index);
+    wait_for(&mut h, "Some notes.");
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "Recently changed");
     h.state_mut().type_query("nothing like this");
     wait_for(&mut h, "No matches.");
     assert!(shows(&h, "Recently changed"));
@@ -450,7 +487,8 @@ fn the_recent_list_stops_at_twenty() {
     };
     let mut h = window(&scratch, index);
     wait_for(&mut h, "Some notes.");
-    assert!(shows(&h, "note19.md"));
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "note19.md");
     assert!(!shows(&h, "note20.md"));
 }
 
@@ -463,6 +501,8 @@ fn clicking_a_file_previews_it() {
     ]);
     let mut h = window(&scratch, index);
     wait_for(&mut h, "First file.");
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "second.md");
     h.get_by_label("second.md").click();
     wait_for(&mut h, "Second file.");
     assert!(!shows(&h, "First file."));
@@ -663,8 +703,9 @@ fn without_vinosearch_the_sessions_on_disk_are_listed_and_search_is_off() {
     scratch.session_on_disk("2026-10-27-140512.vwsession", "session_v1.vwsession");
     let mut h = window(&scratch, without_vinosearch());
     wait_for(&mut h, "The summary of the session.");
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "vinoWhisper sessions");
     assert!(shows(&h, "Search and PDFs require vinoSearch."));
-    assert!(shows(&h, "vinoWhisper sessions"));
     assert!(shows(&h, "Local captioning on the NPU"));
     let search = h.get_by_label("Search");
     assert!(search.accesskit_node().is_disabled(), "search is off");
@@ -687,6 +728,7 @@ fn a_session_vinosearch_doesnt_list_joins_the_recent_files() {
     let index = FakeIndex::recent(vec![scratch.file("notes.md", "Notes.")]);
     scratch.session_on_disk("2026-10-27-140512.vwsession", "session_v1.vwsession");
     let mut h = window(&scratch, index);
+    h.state_mut().listing = true;
     wait_for(&mut h, "Local captioning on the NPU");
     assert!(shows(&h, "notes.md"));
     assert!(shows(&h, "Recently changed"));
@@ -700,6 +742,7 @@ fn a_session_vinosearch_lists_too_is_listed_once() {
     let mut listed = scratch.session("x.vwsession", "session_v1.vwsession");
     listed.path = on_disk;
     let mut h = window(&scratch, FakeIndex::recent(vec![listed]));
+    h.state_mut().listing = true;
     wait_for(&mut h, "Local captioning on the NPU");
     let rows = h
         .query_all_by_role(Role::ListBoxOption)
@@ -770,6 +813,10 @@ fn about_shows_the_other_apps_until_a_file_is_picked() {
     wait_for(&mut h, "Learn more vinoSearch");
     assert!(shows(&h, "vinopilot.ca"));
     assert!(!shows(&h, "Learn more vinoSpeak"));
+    h.get_by_role_and_label(Role::Tab, "Read").click();
+    wait_for(&mut h, "First file.");
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "second.md");
     h.get_by_label("second.md").click();
     wait_for(&mut h, "Second file.");
     assert!(!shows(&h, "Learn more vinoSearch"));
@@ -828,7 +875,7 @@ fn after_a_delete_the_next_reading_starts_a_worker_again() {
     let mut h = settings_with_a_model(&scratch);
     confirm_delete(&mut h);
     wait_for(&mut h, "First read downloads ~160 MB.");
-    h.get_by_label("notes.md").click();
+    h.get_by_role_and_label(Role::Tab, "Read").click();
     wait_for(&mut h, "Some notes.");
     h.get_by_role_and_label(Role::Button, "Read aloud").click();
     last_speak(&mut h, &scratch);
@@ -1466,6 +1513,8 @@ fn space_in_the_search_box_is_typed_not_a_pause() {
     let mut h = notes_window(&scratch, "A long read.");
     h.get_by_role_and_label(Role::Button, "Read aloud").click();
     wait_for(&mut h, "Stop");
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "Recently changed");
     h.get_by_role(Role::TextInput).focus();
     h.run_steps(3);
     h.key_press(egui::Key::Space);
@@ -1831,4 +1880,108 @@ fn read_aloud_and_save_are_disabled_while_the_model_is_deleting() {
             .accesskit_node()
             .is_disabled()
     );
+}
+
+#[test]
+fn separate_page_separates_stems_and_sends_solo_mute_gains() {
+    let scratch = Scratch::new();
+    let mut h = window_sized(&scratch, FakeIndex::default(), 1000.0);
+    h.get_by_role_and_label(Role::Tab, "Separate").click();
+    wait_for(&mut h, "Separate stems");
+
+    let song = scratch.file("song.mp3", "").path;
+    h.state_mut().set_separate_file(song);
+    h.run();
+
+    h.get_by_role_and_label(Role::Button, "Separate stems")
+        .click();
+    wait_for(&mut h, "Drums");
+    h.run();
+    assert!(shows(&h, "Vocals"));
+
+    h.query_all_by_label("Solo").next().unwrap().click();
+    h.run();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !scratch.read("calls").contains(r#""op":"gains""#) {
+        assert!(
+            Instant::now() < deadline,
+            "expected gains op in calls, got: {}",
+            scratch.read("calls")
+        );
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+    }
+
+    h.get_by_role_and_label(Role::Button, "Play").click();
+    h.run();
+    assert_eq!(
+        h.state().now_playing().status,
+        crate::mpris::Status::Playing
+    );
+    assert_eq!(h.state().now_playing().title, "song.mp3");
+    assert_eq!(h.state().now_playing().voice, "Drums");
+
+    let ctx = h.ctx.clone();
+    h.state_mut().on_media(&ctx, crate::mpris::Command::Pause);
+    h.run();
+    assert!(!h.state().separate.playing);
+
+    h.state_mut()
+        .on_media(&ctx, crate::mpris::Command::SeekTo(0.25));
+    h.run();
+    assert_eq!(h.state().position(), Duration::from_secs(3));
+
+    h.state_mut().on_media(&ctx, crate::mpris::Command::Stop);
+    h.run();
+    assert_eq!(
+        h.state().now_playing().status,
+        crate::mpris::Status::Stopped
+    );
+}
+
+#[test]
+fn transcribe_page_detects_notes_and_shows_note_names() {
+    let scratch = Scratch::new();
+    let mut h = window_sized(&scratch, FakeIndex::default(), 1000.0);
+    h.get_by_role_and_label(Role::Tab, "Transcribe").click();
+    wait_for(&mut h, "No audio file selected");
+
+    let riff = scratch.file("riff.wav", "").path;
+    h.state_mut().set_transcribe_file(riff);
+    h.run();
+
+    h.get_by_role_and_label(Role::Button, "Transcribe").click();
+    wait_for(&mut h, "A4");
+    h.run();
+    assert!(shows(&h, "1 note detected"));
+    assert!(h.query_by_label("Export MIDI…").is_some());
+
+    h.get_by_role_and_label(Role::RadioButton, "Guitar tab")
+        .click();
+    h.run();
+    assert!(shows(&h, "e|-5-|"));
+
+    h.get_by_role_and_label(Role::Button, "Verify by ear")
+        .click();
+    wait_for(&mut h, "Playing original, MIDI, then both together.");
+}
+
+#[test]
+fn settings_clears_cached_music_models() {
+    let scratch = Scratch::new();
+    let music_dir = scratch.0.join("cache/music/htdemucs-ov");
+    std::fs::create_dir_all(&music_dir).unwrap();
+    std::fs::write(music_dir.join("model.bin"), vec![0; 2_000_000]).unwrap();
+
+    let mut h = window_sized(&scratch, FakeIndex::default(), 1100.0);
+    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    wait_for(&mut h, "Music models");
+    h.run();
+
+    h.get_by_role_and_label(Role::Button, "Clear…").click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Delete music models")
+        .click();
+    wait_for(&mut h, "Deleted music models (2 MB).");
+    assert!(!scratch.0.join("cache/music").exists());
 }

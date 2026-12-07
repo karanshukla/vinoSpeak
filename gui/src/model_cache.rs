@@ -15,6 +15,8 @@ use crate::speech;
 
 /// The downloaded model's directory in the cache (model.py's `default_model_dir()`).
 pub const MODEL_DIR: &str = "kokoro-82m-int8-ov";
+/// Where `vinospeak[music]` keeps HTDemucs, Basic Pitch, and their compiled cache.
+pub const MUSIC_DIR: &str = "music";
 
 /// Where vinospeak keeps the model it downloaded and OpenVINO's compiled copy.
 pub fn dir() -> Option<PathBuf> {
@@ -39,6 +41,22 @@ pub fn disk_usage(path: &Path) -> u64 {
         .filter_map(|file| file.metadata().ok())
         .map(|metadata| metadata.len())
         .sum()
+}
+
+/// Bytes used by cached music models (HTDemucs, Basic Pitch, and compiled blobs).
+pub fn music_bytes(cache: &Path) -> u64 {
+    disk_usage(&cache.join(MUSIC_DIR))
+}
+
+/// Remove cached music models (`<cache>/music`) and report how much was freed.
+pub fn delete_music(cache: &Path) -> Result<String> {
+    let dir = cache.join(MUSIC_DIR);
+    let bytes = disk_usage(&dir);
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir)
+            .with_context(|| format!("Couldn't remove {}", dir.display()))?;
+    }
+    Ok(format!("Deleted music models ({}).", size(bytes)))
 }
 
 /// A size as people say it: 163 MB, 1.3 GB. Never in bytes, and a decimal only for GB.

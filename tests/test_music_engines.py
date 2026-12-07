@@ -177,7 +177,10 @@ def test_music_pins_are_the_files_the_code_loads():
         for name in names:
             assert name in pinned
             assert name.replace(".xml", ".bin") in pinned
-        assert not any(name.startswith("split/") for name in pinned)
+    pinned = model.load_pins(models.HTDEMUCS_PINS).files
+    for piece in separate.SPLIT_PIECES:
+        assert piece in pinned
+        assert piece.replace(".xml", ".bin") in pinned
 
 
 def test_open_core_preloads_on_npu_only(monkeypatch, tmp_path):
@@ -306,6 +309,7 @@ def test_separator_dual_input_and_file_save(monkeypatch, tmp_path):
         src,
         out_dir,
         stems=["vocals", "drums"],
+        device="GPU",
         model_dir=ir_dir,
         on_progress=lambda d, t: progress.append((d, t)),
     )
@@ -314,7 +318,7 @@ def test_separator_dual_input_and_file_save(monkeypatch, tmp_path):
     assert progress and progress[-1][0] == progress[-1][1]
 
 
-def test_separator_single_input_npu_warning_and_errors(monkeypatch, tmp_path, capsys):
+def test_separator_single_input_and_errors(monkeypatch, tmp_path):
     ir_dir = tmp_path / "htdemucs"
     ir_dir.mkdir()
     (ir_dir / "htdemucs.xml").write_text("<net/>")
@@ -334,8 +338,10 @@ def test_separator_single_input_npu_warning_and_errors(monkeypatch, tmp_path, ca
     with pytest.raises(ValueError, match="Unknown separation model"):
         separate.Separator("unknown")
 
-    sep = separate.Separator("htdemucs", device="NPU", model_dir=ir_dir)
-    assert "NPU" in capsys.readouterr().err
+    with pytest.raises(ValueError, match="htdemucs_6s has no NPU split"):
+        separate.Separator("htdemucs_6s", device="NPU", model_dir=ir_dir)
+
+    sep = separate.Separator("htdemucs", device="CPU", model_dir=ir_dir)
     out = sep.separate_array(np.ones((2, 400), dtype=np.float32))
     assert set(out) == set(separate.STEMS_4)
     assert out["vocals"].shape == (2, 400)
@@ -346,6 +352,89 @@ def test_separator_single_input_npu_warning_and_errors(monkeypatch, tmp_path, ca
         sep.separate_array(np.ones((1, 400), dtype=np.float32))
     with pytest.raises(ValueError, match="Unknown stem"):
         separate.separate_file(tmp_path / "x.wav", tmp_path, stems=["banjo"])
+
+
+def test_default_device_is_the_npu_only_where_there_is_a_split():
+    assert separate.default_device("htdemucs") == "NPU"
+    assert separate.default_device("htdemucs_6s") == "GPU"
+
+
+def _split_core(tmp_path, available_devices):
+    """A fake core whose pieces check what each is fed: the encoder's 14 outputs are
+    0..13, the transformer's 100 and 101, and the decoder returns the waveform."""
+    seg_len = 1024
+    ir_dir = tmp_path / "ir"
+    (ir_dir / "split").mkdir(parents=True)
+    for piece in separate.SPLIT_PIECES:
+        (ir_dir / piece).write_text("<net/>")
+    fed: dict[str, list[np.ndarray]] = {}
+
+    def piece(name, inputs, outputs, result):
+        def fn(feed):
+            fed[name] = list(feed)
+            return result(feed)
+
+        return _FakeCompiled(
+            [_FakePort(shape) for shape in inputs], [_FakePort(shape) for shape in outputs], fn
+        )
+
+    pieces = {
+        "enc.xml": piece(
+            "enc",
+            [(1, 2, seg_len), (1, 4, 2048, 4)],
+            [(1,)] * 14,
+            lambda feed: [np.full(1, float(i)) for i in range(14)],
+        ),
+        "mid.xml": piece(
+            "mid", [(1,), (1,)], [(1,), (1,)], lambda feed: [np.full(1, 100.0), np.full(1, 101.0)]
+        ),
+        "dec.xml": piece(
+            "dec",
+            [(1,)] * 14,
+            [(1, 4, 2, seg_len)],
+            lambda feed: [np.zeros((1, 4, 2, seg_len), dtype=np.float32)],
+        ),
+    }
+    compiled: list[tuple[str, str, dict[str, str]]] = []
+
+    class _Core:
+        def __init__(self):
+            self.available_devices = available_devices
+
+        def compile_model(self, path, device, config=None):
+            compiled.append((Path(path).name, device, config))
+            return pieces[Path(path).name]
+
+    return ir_dir, _Core(), compiled, fed
+
+
+def test_split_separator_chains_the_pieces(monkeypatch, tmp_path):
+    ir_dir, core, compiled, fed = _split_core(tmp_path, ["CPU", "GPU.0", "NPU"])
+    monkeypatch.setattr(separate, "open_core", lambda device: core)
+
+    sep = separate.Separator("htdemucs", model_dir=ir_dir)
+    out = sep.separate_array(np.ones((2, 1500), dtype=np.float32))
+
+    assert compiled == [
+        ("enc.xml", "NPU", {}),
+        ("mid.xml", "GPU", {"INFERENCE_PRECISION_HINT": "f32"}),
+        ("dec.xml", "NPU", {}),
+    ]
+    assert sep.segment_samples == 1024
+    assert [a.shape[1:] for a in fed["enc"]][0] == (2, 1024)
+    assert [float(a[0]) for a in fed["mid"]] == [0.0, 1.0]
+    assert [float(a[0]) for a in fed["dec"]] == [100.0, 101.0, *map(float, range(2, 14))]
+    assert set(out) == set(separate.STEMS_4)
+    assert out["drums"].shape == (2, 1500)
+
+
+def test_split_separator_runs_the_transformer_on_the_cpu_without_a_gpu(monkeypatch, tmp_path):
+    ir_dir, core, compiled, _ = _split_core(tmp_path, ["CPU", "NPU"])
+    monkeypatch.setattr(separate, "open_core", lambda device: core)
+
+    separate.Separator("htdemucs", device="NPU", model_dir=ir_dir)
+
+    assert [device for _, device, _ in compiled] == ["NPU", "CPU", "NPU"]
 
 
 # ── notes.py ─────────────────────────────────────────────────────────────────

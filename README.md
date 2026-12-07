@@ -10,10 +10,10 @@
 [![CI](https://github.com/karanshukla/vinoSpeak/actions/workflows/ci.yml/badge.svg)](https://github.com/karanshukla/vinoSpeak/actions/workflows/ci.yml)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
-Local text-to-speech on the Intel NPU using Kokoro-82M INT8 through OpenVINO
-GenAI. Pass text, a file, or stdin and vinoSpeak reads it aloud or saves audio.
-After a one-time ~160 MB model download, all synthesis runs locally with
-OpenVINO telemetry disabled.
+Local AI audio tooling on OpenVINO: Kokoro-82M INT8 text-to-speech on the Intel
+NPU, plus optional stem separation and note transcription (`vinospeak[music]`).
+Pass text, a file, or stdin to read aloud or save audio, or separate and
+transcribe music locally with OpenVINO telemetry disabled.
 
 - **Text, files, and stdin:** Reads plain text, cleans up Markdown for
   listening, and supports PDFs, Word documents, and slides via
@@ -32,14 +32,18 @@ OpenVINO telemetry disabled.
   and speed changes, aliases) plus a TOML lexicon for custom word respellings.
 - **Speakers or audio files:** Plays through PipeWire, PulseAudio, or ALSA, or
   writes WAV, FLAC, OGG, Opus, or MP3 files with timed SRT or WebVTT subtitles.
+- **Stem separation & note transcription (`vinospeak[music]`):** Splits songs
+  into 4 or 6 stems with HTDemucs (GPU, no PyTorch), transcribes polyphonic
+  notes with Basic Pitch (NPU backbone) or monophonic pitch with pYIN, plays
+  stems with live solo/mute mixing, slows clips, and verifies MIDI by ear.
 - **Flexible hardware:** Runs on Intel NPU, GPU, or CPU (CPU requires no extra
   driver).
 - **Local OpenAI-compatible HTTP API:** `vinospeak --http` serves
   `/v1/audio/speech` on localhost for Open WebUI, Home Assistant, or any OpenAI
   TTS client.
-- **Desktop GUI and Python API:** Includes a proof-of-concept
-  [desktop window](gui/) integrated with vinoSearch, as well as a Python library
-  API.
+- **Desktop GUI and Python API:** Includes a
+  [desktop window](gui/) with **Read**, **Separate**, and **Transcribe** pages
+  integrated with vinoSearch, as well as a Python library API.
 
 <p align="center"><img src="docs/assets/gui.svg" width="800" alt="The vinoSpeak desktop window showing a search for &quot;how often is the lens cleaned&quot; finding lighthouse-log.pdf via vinoSearch, reading it aloud with status in the player bar, and then selecting the Harbour safety meeting vinoWhisper session to read its summary."></p>
 

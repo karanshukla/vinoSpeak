@@ -89,7 +89,46 @@ def test_music_cli_reports_errors_and_ctrl_c(monkeypatch, capsys, tmp_path):
     assert exit_info.value.code == 130
 
 
-@pytest.mark.parametrize("word", ["separate", "notes", "pitch", "check", "slow"])
+def test_cli_dispatches_separate_json_and_progress(monkeypatch, capsys, tmp_path):
+    def fake_sep(input_path, output_dir, **kwargs):
+        if kwargs.get("on_progress") is not None:
+            kwargs["on_progress"](1, 2)
+            kwargs["on_progress"](2, 2)
+        return {"drums": output_dir / "drums.wav", "vocals": output_dir / "vocals.wav"}
+
+    monkeypatch.setattr(separate, "separate_file", fake_sep)
+    cli.main(["separate", str(tmp_path / "song.mp3"), "--json"])
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert payload["model"] == separate.DEFAULT_MODEL
+    assert set(payload["stems"]) == {"drums", "vocals"}
+    progress_lines = [json.loads(line) for line in captured.err.strip().splitlines()]
+    assert progress_lines == [
+        {"event": "progress", "done": 1, "total": 2},
+        {"event": "progress", "done": 2, "total": 2},
+    ]
+
+
+def test_cli_dispatches_play(monkeypatch, tmp_path):
+    from vino_speak.music import play
+
+    called = {}
+    monkeypatch.setattr(
+        play, "serve_player", lambda inputs, **kw: called.update(mode="serve", inputs=inputs, kw=kw)
+    )
+    monkeypatch.setattr(
+        play, "play_once", lambda inputs, **kw: called.update(mode="once", inputs=inputs, kw=kw)
+    )
+    cli.main(["play", "--serve", f"vocals={tmp_path / 'vocals.wav'}"])
+    assert called["mode"] == "serve"
+    assert called["inputs"] == {"vocals": tmp_path / "vocals.wav"}
+
+    cli.main(["play", str(tmp_path / "song.wav")])
+    assert called["mode"] == "once"
+    assert called["inputs"] == {"song": tmp_path / "song.wav"}
+
+
+@pytest.mark.parametrize("word", ["separate", "notes", "pitch", "check", "slow", "play"])
 def test_double_dash_speaks_a_subcommand_word(monkeypatch, word):
     spoken: list[str] = []
     monkeypatch.setattr(cli, "speak", lambda text, **kwargs: spoken.append(text))

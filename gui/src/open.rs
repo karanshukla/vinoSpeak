@@ -10,6 +10,17 @@ use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 /// What vinospeak reads itself, plus the documents vinoSearch extracts.
 const READABLE: [&str; 6] = ["txt", "md", "markdown", "vwsession", "pdf", "epub"];
 
+/// Audio formats accepted by Separate and Transcribe.
+const AUDIO: [&str; 9] = [
+    "mp3", "wav", "flac", "ogg", "opus", "m4a", "aac", "aiff", "wma",
+];
+
+pub fn is_audio_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| AUDIO.iter().any(|a| ext.eq_ignore_ascii_case(a)))
+}
+
 fn readable_filter() -> FileFilter {
     READABLE
         .iter()
@@ -17,6 +28,13 @@ fn readable_filter() -> FileFilter {
         .fold(FileFilter::new("Text, sessions, and documents"), |f, g| {
             f.glob(&g)
         })
+}
+
+fn audio_filter() -> FileFilter {
+    AUDIO
+        .iter()
+        .flat_map(|ext| [format!("*.{ext}"), format!("*.{}", ext.to_uppercase())])
+        .fold(FileFilter::new("Audio files"), |f, g| f.glob(&g))
 }
 
 /// Blocks until the dialog closes; None when it was cancelled.
@@ -40,9 +58,29 @@ pub fn dialog() -> Result<Option<PathBuf>> {
     }
 }
 
-/// Where to save speech as `name` (`notes.mp3`), offering only files of
-/// its suffix, called `kind`; None when it was cancelled.
-pub fn save_dialog(name: &str, kind: &str) -> Result<Option<PathBuf>> {
+/// Open an audio file for stem separation or note transcription.
+pub fn audio_dialog() -> Result<Option<PathBuf>> {
+    let asked = async_io::block_on(async {
+        SelectedFiles::open_file()
+            .title("Open audio file")
+            .accept_label("Open")
+            .modal(true)
+            .multiple(false)
+            .filter(audio_filter())
+            .filter(FileFilter::new("All files").glob("*"))
+            .send()
+            .await?
+            .response()
+    });
+    match asked {
+        Ok(files) => Ok(files.uris().first().and_then(|u| file_uri_path(u.as_str()))),
+        Err(ashpd::Error::Response(ResponseError::Cancelled)) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Where to save a file as `name`, offering only files of its suffix (`kind`).
+pub fn save_file_dialog(title: &str, name: &str, kind: &str) -> Result<Option<PathBuf>> {
     let suffix = Path::new(name)
         .extension()
         .map(|e| e.to_string_lossy().into_owned())
@@ -50,7 +88,7 @@ pub fn save_dialog(name: &str, kind: &str) -> Result<Option<PathBuf>> {
     let only = FileFilter::new(kind).glob(&format!("*.{suffix}"));
     let asked = async_io::block_on(async {
         SelectedFiles::save_file()
-            .title("Save audio")
+            .title(title)
             .accept_label("Save")
             .modal(true)
             .current_name(name)
@@ -65,6 +103,17 @@ pub fn save_dialog(name: &str, kind: &str) -> Result<Option<PathBuf>> {
         Err(ashpd::Error::Response(ResponseError::Cancelled)) => Ok(None),
         Err(e) => Err(e.into()),
     }
+}
+
+/// Where to save speech as `name` (`notes.mp3`), offering only files of
+/// its suffix, called `kind`; None when it was cancelled.
+pub fn save_dialog(name: &str, kind: &str) -> Result<Option<PathBuf>> {
+    save_file_dialog("Save audio", name, kind)
+}
+
+/// Where to export transcribed MIDI as `name` (`song.mid`).
+pub fn save_midi_dialog(name: &str) -> Result<Option<PathBuf>> {
+    save_file_dialog("Export MIDI", name, "MIDI")
 }
 
 /// `file:///a%20b` as `/a b`. Anything but a local file URI is None.

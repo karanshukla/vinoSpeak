@@ -202,6 +202,16 @@ impl App {
             row = row.tone(Tone::Error);
         }
         let mut delete = false;
+        let mut delete_music = false;
+        let music_bytes = self.model.music_bytes.unwrap_or(0);
+        let music_busy = self.separate.running || self.transcribe.running;
+        let music_help = self.model.music_help(music_bytes, music_busy);
+        let mut music_row = Row::new("Music models").help(&music_help);
+        if self.model.music_confirm {
+            music_row = music_row.tint(p.error_tint).tone(Tone::Error);
+        } else if self.model.music_error.is_some() {
+            music_row = music_row.tone(Tone::Error);
+        }
         let spoken_by = self.vinospeak.display().to_string();
         widgets::group_label(ui, "Model");
         widgets::group(ui, |ui| {
@@ -227,13 +237,39 @@ impl App {
                     self.model.error = None;
                 }
             });
+            music_row.show(ui, |ui, _| {
+                if self.model.music_confirm {
+                    if ui
+                        .add(Button::destructive("Delete music models").small())
+                        .clicked()
+                    {
+                        delete_music = true;
+                    }
+                    if ui.add(Button::ghost("Cancel").small()).clicked() {
+                        self.model.music_confirm = false;
+                    }
+                } else if ui
+                    .add_enabled(music_bytes > 0 && !music_busy, Button::secondary("Clear…"))
+                    .clicked()
+                {
+                    self.model.music_confirm = true;
+                    self.model.music_error = None;
+                }
+            });
         });
         if let Some(said) = &self.model.deleted {
             ui.add_space(8.0);
             a11y::live(&widgets::small(ui, said));
         }
+        if let Some(said) = &self.model.music_deleted {
+            ui.add_space(8.0);
+            a11y::live(&widgets::small(ui, said));
+        }
         if delete {
             self.delete_model(ui.ctx());
+        }
+        if delete_music {
+            self.delete_music_models();
         }
     }
 }
