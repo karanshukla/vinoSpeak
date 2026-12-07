@@ -52,7 +52,7 @@ impl App {
                     ui,
                     Some(vino_ui::logo::speak),
                     "vinoSpeak",
-                    "Local audio & speech",
+                    "Local AI audio tooling",
                 );
             })
             .response

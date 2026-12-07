@@ -114,10 +114,18 @@ def test_cli_dispatches_play(monkeypatch, tmp_path):
 
     called = {}
     monkeypatch.setattr(
-        play, "serve_player", lambda inputs, **kw: called.update(inputs=inputs, kw=kw)
+        play, "serve_player", lambda inputs, **kw: called.update(mode="serve", inputs=inputs, kw=kw)
+    )
+    monkeypatch.setattr(
+        play, "play_once", lambda inputs, **kw: called.update(mode="once", inputs=inputs, kw=kw)
     )
     cli.main(["play", "--serve", f"vocals={tmp_path / 'vocals.wav'}"])
+    assert called["mode"] == "serve"
     assert called["inputs"] == {"vocals": tmp_path / "vocals.wav"}
+
+    cli.main(["play", str(tmp_path / "song.wav")])
+    assert called["mode"] == "once"
+    assert called["inputs"] == {"song": tmp_path / "song.wav"}
 
 
 @pytest.mark.parametrize("word", ["separate", "notes", "pitch", "check", "slow", "play"])

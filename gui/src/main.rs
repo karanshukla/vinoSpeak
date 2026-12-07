@@ -1,5 +1,5 @@
-//! vinospeak-gui: find a file with vinoSearch and listen to it with vinoSpeak.
-//! A proof of concept; the vinospeak CLI does the speaking.
+//! vinospeak-gui: local AI audio tooling (speech, stem separation, and
+//! transcription) powered by the vinospeak CLI.
 
 mod api;
 mod app;

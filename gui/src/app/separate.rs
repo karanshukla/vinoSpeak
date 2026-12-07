@@ -422,7 +422,8 @@ impl App {
                     Ok(mixer) => {
                         self.separate.mixer = Some(mixer);
                         self.separate.status = Some(format!(
-                            "Separated {count} stems into {}",
+                            "Separated {count} stems ({}) into {}",
+                            separated.model,
                             separated.output_dir.display()
                         ));
                     }
@@ -450,17 +451,20 @@ impl App {
     }
 
     fn toggle_separate_playback(&mut self) {
-        if let Some((mixer, _)) = &mut self.separate.mixer {
-            if self.separate.playing {
+        if self.separate.mixer.is_none() {
+            return;
+        }
+        if self.separate.playing {
+            if let Some((mixer, _)) = &mut self.separate.mixer {
                 mixer.pause();
-                self.separate.playing = false;
-            } else {
-                self.sync_separate_gains();
-                if let Some((mixer, _)) = &mut self.separate.mixer {
-                    mixer.play();
-                }
-                self.separate.playing = true;
             }
+            self.separate.playing = false;
+        } else {
+            self.sync_separate_gains();
+            if let Some((mixer, _)) = &mut self.separate.mixer {
+                mixer.play();
+            }
+            self.separate.playing = true;
         }
     }
 
@@ -559,7 +563,7 @@ impl App {
         }
         for ev in events {
             match ev {
-                MixerEvent::Ready { duration, .. } => {
+                MixerEvent::Ready { duration } => {
                     self.separate.duration = duration;
                 }
                 MixerEvent::Progress {

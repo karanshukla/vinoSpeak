@@ -83,7 +83,6 @@ pub struct DetectedNote {
 pub enum MixerEvent {
     Ready {
         duration: f64,
-        stems: Vec<String>,
     },
     Progress {
         position: f64,
@@ -348,17 +347,7 @@ fn parse_mixer_event(line: &str) -> Option<MixerEvent> {
     match kind {
         "ready" => {
             let duration = val.get("duration").and_then(Value::as_f64).unwrap_or(0.0);
-            let stems = val
-                .get("stems")
-                .and_then(Value::as_array)
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(Value::as_str)
-                        .map(ToOwned::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
-            Some(MixerEvent::Ready { duration, stems })
+            Some(MixerEvent::Ready { duration })
         }
         "progress" => Some(MixerEvent::Progress {
             position: val.get("position").and_then(Value::as_f64).unwrap_or(0.0),
@@ -469,10 +458,6 @@ impl StemMixer {
 
     pub fn seek(&mut self, position: f64) {
         self.send(&json!({"op": "seek", "position": position}));
-    }
-
-    pub fn set_volume(&mut self, volume: f32) {
-        self.send(&json!({"op": "volume", "volume": volume}));
     }
 
     pub fn set_gains(&mut self, gains: &[(String, f32)]) {

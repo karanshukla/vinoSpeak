@@ -1888,7 +1888,7 @@ fn transcribe_page_detects_notes_and_shows_note_names() {
     let scratch = Scratch::new();
     let mut h = notes_window(&scratch, "Read me.");
     h.get_by_role_and_label(Role::Tab, "Transcribe").click();
-    wait_for(&mut h, "Transcribe");
+    wait_for(&mut h, "No audio file selected");
 
     let riff = scratch.file("riff.wav", "").path;
     h.state_mut().set_transcribe_file(riff);

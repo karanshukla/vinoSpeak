@@ -5,7 +5,7 @@ edition = "2024"
 # egui 0.37 (vino-ui's), as vinoWhisper's gui; CI builds with it
 rust-version = "1.95"
 license = "MIT"
-description = "Find a file with vinoSearch and listen to it with vinoSpeak (proof of concept)"
+description = "Local AI audio tooling powered by vinoSpeak (speech, stem separation, and transcription)"
 repository = "https://github.com/karanshukla/vinoSpeak"
 publish = false
 

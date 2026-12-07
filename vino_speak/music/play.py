@@ -279,7 +279,8 @@ class StemPlayer:
 
             finished_naturally = False
             try:
-                assert proc.stdin is not None
+                if proc.stdin is None:
+                    raise RuntimeError("Audio player stdin is unavailable.")
                 while True:
                     with self._lock:
                         if self._closed or not self._playing or self._generation != gen:
