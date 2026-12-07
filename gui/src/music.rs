@@ -547,7 +547,7 @@ pub fn run_slow(
     if let Some(e) = end {
         cmd.args(["--end", &e.to_string()]);
     }
-    let _ = run_with_progress(cmd, |_, _| {})?;
+    let _ = run_with_progress(cmd, Arc::new(AtomicBool::new(false)), |_, _| {})?;
     Ok(output.to_path_buf())
 }
 
@@ -568,7 +568,7 @@ pub fn run_check(
     if let Some(e) = end {
         cmd.args(["--end", &e.to_string()]);
     }
-    let _ = run_with_progress(cmd, |_, _| {})?;
+    let _ = run_with_progress(cmd, Arc::new(AtomicBool::new(false)), |_, _| {})?;
     Ok(output.to_path_buf())
 }
 

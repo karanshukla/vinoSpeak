@@ -434,7 +434,7 @@ impl App {
         let rect = ctx.content_rect().shrink(12.0);
         let painter = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
-            egui::Id::new("drop-overlay"),
+            egui::Id::unique("drop-overlay"),
         ));
         painter.rect_filled(rect, 12.0, p.bg.gamma_multiply(0.86));
         painter.rect_stroke(
