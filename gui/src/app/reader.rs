@@ -103,9 +103,22 @@ impl App {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 2.0;
-                if !bar {
-                    ui.horizontal(|ui| title_line(ui, &hit));
-                }
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(
+                            widgets::Button::ghost("Files")
+                                .icon(vino_ui::icons::Icon::ArrowLeft)
+                                .small(),
+                        )
+                        .clicked()
+                    {
+                        self.listing = true;
+                    }
+                    if !bar {
+                        ui.add_space(6.0);
+                        title_line(ui, &hit);
+                    }
+                });
                 path_line(ui, &hit);
                 ui.add_space(12.0);
                 self.player(ui, &hit);

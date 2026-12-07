@@ -306,7 +306,7 @@ impl App {
             app_title_bar: false,
             text_scale: None,
             page: Page::Reader,
-            listing: true,
+            listing: false,
             updater: about::updater(),
             cache: model_cache::dir(),
             model: Model::default(),
@@ -433,9 +433,10 @@ impl App {
         }
     }
 
-    /// Non-reader page titles; None on the reader.
+    /// Page titles; None when reading a chosen file.
     fn page_title(&self) -> Option<&'static str> {
         match self.page {
+            Page::Reader if self.listing || self.selected.is_none() => Some("Read"),
             Page::Reader => None,
             Page::Separate => Some(separate::TITLE),
             Page::Transcribe => Some(transcribe::TITLE),
@@ -444,8 +445,8 @@ impl App {
         }
     }
 
-    /// Beside the sidebar, or under the narrow header's tabs: the reader,
-    /// Separate, Transcribe, Settings, About, or (narrow) the list.
+    /// Beside the sidebar, or under the narrow header's tabs: the Read files
+    /// browser or reader, Separate, Transcribe, Settings, or About.
     fn page(&mut self, root: &mut egui::Ui, wide: bool, bar: bool, inset: f32) {
         let p = theme::palette(root.ctx());
         let top = if bar {
@@ -464,13 +465,13 @@ impl App {
                     top,
                     bottom: 0,
                 };
-                if !wide && self.listing && self.page == Page::Reader {
+                if self.page == Page::Reader && (self.listing || self.selected.is_none()) {
                     egui::Frame::NONE
                         .inner_margin(Margin {
                             right: inset as i8,
                             ..margin
                         })
-                        .show(ui, |ui| self.files_page(ui));
+                        .show(ui, |ui| self.files_page(ui, bar));
                 } else if self.page == Page::Separate {
                     egui::Frame::NONE
                         .inner_margin(margin)

@@ -321,6 +321,7 @@ fn window_with(
     app.session_dirs = vec![scratch.sessions()];
     app.lexicon = super::lexicon::Pronunciations::at(Some(scratch.0.join("config/lexicon.toml")));
     app.app_title_bar = app_title_bar;
+    app.listing = size.x < vino_ui::widgets::SIDEBAR_FROM;
     // Fonts set in a frame apply from the next; the bold face must exist
     // before the window draws.
     let mut styled = false;
@@ -403,12 +404,13 @@ fn before_a_search_the_recent_files_show_and_the_first_is_previewed() {
     ]);
     let mut h = window(&scratch, index);
     wait_for(&mut h, "Newest notes first.");
-    assert!(shows(&h, "Recently changed"));
-    assert!(shows(&h, "older.md"));
     assert!(
         !shows(&h, "Older text."),
         "only the first file is previewed"
     );
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "Recently changed");
+    assert!(shows(&h, "older.md"));
 }
 
 #[test]
@@ -437,6 +439,9 @@ fn a_search_that_finds_nothing_says_so_and_keeps_the_recent_files() {
     let scratch = Scratch::new();
     let index = FakeIndex::recent(vec![scratch.file("notes.md", "Some notes.")]);
     let mut h = window(&scratch, index);
+    wait_for(&mut h, "Some notes.");
+    h.get_by_role_and_label(Role::Button, "Files").click();
+    wait_for(&mut h, "Recently changed");
     h.state_mut().type_query("nothing like this");
     wait_for(&mut h, "No matches.");
     assert!(shows(&h, "Recently changed"));
@@ -719,6 +724,7 @@ fn a_session_vinosearch_doesnt_list_joins_the_recent_files() {
     let index = FakeIndex::recent(vec![scratch.file("notes.md", "Notes.")]);
     scratch.session_on_disk("2026-10-27-140512.vwsession", "session_v1.vwsession");
     let mut h = window(&scratch, index);
+    h.state_mut().listing = true;
     wait_for(&mut h, "Local captioning on the NPU");
     assert!(shows(&h, "notes.md"));
     assert!(shows(&h, "Recently changed"));
@@ -732,6 +738,7 @@ fn a_session_vinosearch_lists_too_is_listed_once() {
     let mut listed = scratch.session("x.vwsession", "session_v1.vwsession");
     listed.path = on_disk;
     let mut h = window(&scratch, FakeIndex::recent(vec![listed]));
+    h.state_mut().listing = true;
     wait_for(&mut h, "Local captioning on the NPU");
     let rows = h
         .query_all_by_role(Role::ListBoxOption)

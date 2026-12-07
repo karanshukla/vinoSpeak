@@ -134,8 +134,25 @@ fn hit_hover_preview(response: &egui::Response, hit: &Hit, subtitle: &str) {
 }
 
 impl App {
-    /// A narrow window's Files tab: the search and the list.
-    pub(super) fn files_page(&mut self, ui: &mut egui::Ui) {
+    /// The Read page's file browser: search, Open file, and recent files/sessions.
+    pub(super) fn files_page(&mut self, ui: &mut egui::Ui, bar: bool) {
+        if !bar || self.selected.is_some() {
+            ui.horizontal(|ui| {
+                if !bar {
+                    let title = widgets::title(ui, "Read");
+                    a11y::heading(&title, "Read", 2);
+                }
+                if let Some(hit) = &self.selected {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let label = format!("Back to {}", hit.name);
+                        if ui.add(Button::tonal(label).small()).clicked() {
+                            self.listing = false;
+                        }
+                    });
+                }
+            });
+            ui.add_space(10.0);
+        }
         self.search_row(ui);
         self.results(ui);
     }

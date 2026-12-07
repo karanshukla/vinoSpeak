@@ -279,6 +279,7 @@ impl App {
         };
         if let Some(hit) = search::title_sessions(vec![hit]).pop() {
             self.select(ctx, hit);
+            self.listing = false;
         }
     }
 

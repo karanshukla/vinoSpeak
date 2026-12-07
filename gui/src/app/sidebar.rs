@@ -1,6 +1,7 @@
 //! A wide window's sidebar, as the other vinoPilot apps have one: the logo
-//! and name, the search, the list, and Settings and About at its foot. With vino-ui's own
-//! title bar its brand is a handle the window is dragged by.
+//! and name, the audio mode pages (Read, Separate, Transcribe), and Settings
+//! and About at its foot. With vino-ui's own title bar its brand is a handle
+//! the window is dragged by.
 
 use eframe::egui::{self, Margin};
 use vino_ui::a11y;
@@ -10,18 +11,14 @@ use vino_ui::widgets::{self, Edge};
 
 use super::{App, Page, separate, settings, transcribe};
 
-/// Wider than vino-ui's sidebar of pages: this one lists files by name.
-const WIDTH: f32 = 300.0;
-const WIDTHS: std::ops::RangeInclusive<f32> = 240.0..=480.0;
-
 impl App {
     pub(super) fn sidebar_panel(&mut self, root: &mut egui::Ui) {
         let p = theme::palette(root.ctx());
+        let width = widgets::sidebar_width(root.ctx().content_rect().width());
         egui::Panel::left("sidebar")
-            .resizable(true)
+            .resizable(false)
             .show_separator_line(false)
-            .default_size(WIDTH)
-            .size_range(WIDTHS)
+            .exact_size(width)
             .frame(widgets::sidebar_frame(p))
             .show(root, |ui| {
                 egui::Panel::bottom("sidebar-foot")
@@ -35,11 +32,6 @@ impl App {
                 self.brand(ui);
                 ui.add_space(12.0);
                 self.mode_nav(ui);
-                if !matches!(self.page, Page::Separate | Page::Transcribe) {
-                    ui.add_space(10.0);
-                    self.search_row(ui);
-                    self.results(ui);
-                }
                 widgets::panel_rule(ui, Edge::Left);
             });
     }
@@ -79,8 +71,11 @@ impl App {
         for (page, icon, title) in modes {
             let shown = self.page == page;
             if widgets::nav_item(ui, icon, title, title, shown, None).clicked() {
-                self.page = page;
-                self.listing = false;
+                if page == Page::Reader && self.page == Page::Reader {
+                    self.listing = true;
+                } else {
+                    self.page = page;
+                }
             }
         }
     }
