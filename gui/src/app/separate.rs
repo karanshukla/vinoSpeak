@@ -221,18 +221,18 @@ impl App {
                     Row::new("Playback").help(&clock).show(ui, |ui, _| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
-                            let play_label = if playing { "Pause" } else { "Play" };
-                            let play_icon = if playing { Icon::Stop } else { Icon::Play };
-                            if ui
-                                .add(Button::primary(play_label).icon(play_icon).small())
-                                .clicked()
-                            {
+                            let play_btn = if playing {
+                                Button::primary("Pause").small()
+                            } else {
+                                Button::primary("Play").icon(Icon::Play).small()
+                            };
+                            if ui.add(play_btn).clicked() {
                                 toggle_play = true;
                             }
                             if ui
                                 .add_enabled(
                                     playing || position > 0.0,
-                                    Button::secondary("Stop").small(),
+                                    Button::secondary("Stop").icon(Icon::Stop).small(),
                                 )
                                 .clicked()
                             {
