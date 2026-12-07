@@ -1927,7 +1927,7 @@ fn separate_page_separates_stems_and_sends_solo_mute_gains() {
     assert!(!h.state().separate.playing);
 
     h.state_mut()
-        .on_media(&ctx, crate::mpris::Command::SeekTo(Duration::from_secs(3)));
+        .on_media(&ctx, crate::mpris::Command::SeekTo(0.25));
     h.run();
     assert_eq!(h.state().position(), Duration::from_secs(3));
 

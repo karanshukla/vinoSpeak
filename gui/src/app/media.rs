@@ -170,7 +170,9 @@ impl App {
         if self.separate_media_active() {
             match command {
                 Command::Stop => self.stop_separate_playback(),
-                Command::SeekTo(at) => self.seek_separate(at.as_secs_f64()),
+                Command::SeekTo(at) => {
+                    self.seek_separate(f64::from(at.clamp(0.0, 1.0)) * self.separate.duration);
+                }
                 Command::Play if !self.separate.playing => self.toggle_separate_playback(),
                 Command::Pause if self.separate.playing => self.toggle_separate_playback(),
                 Command::PlayPause => self.toggle_separate_playback(),
