@@ -228,12 +228,6 @@ impl App {
         widgets::group_label(ui, heading);
         if !self.showing_hits() && self.recent.is_empty() {
             widgets::muted(ui, empty);
-            if no_search {
-                ui.add_space(8.0);
-                if ui.add(Button::secondary("Open file…").small()).clicked() {
-                    self.ask_for_a_file(ui.ctx());
-                }
-            }
             return;
         }
         if let Some(hit) = self.file_list(ui) {
@@ -242,29 +236,38 @@ impl App {
         }
     }
 
-    /// The listed files as a list box inside a rounded group card; the one
-    /// clicked this frame.
+    /// The listed files as a list box inside a rounded card; the one clicked
+    /// this frame.
     fn file_list(&self, ui: &mut egui::Ui) -> Option<Hit> {
+        let p = theme::palette(ui.ctx());
         let selected = self.selected.as_ref().map(|h| &h.path);
         let mut clicked = None;
         widgets::page_scroll(ui, "the files", widgets::CONTENT_MAX, |ui| {
-            widgets::group(ui, |ui| {
-                a11y::list_box(ui, "Files");
-                ui.spacing_mut().item_spacing.y = 0.0;
-                for (i, hit) in self.listed().iter().enumerate() {
-                    let chosen = selected == Some(&hit.path);
-                    let subtitle = subtitle(hit);
-                    let background = ui.painter().add(egui::Shape::Noop);
-                    let rect = row(ui, hit, &subtitle);
-                    let response = ui.interact(rect, ui.scope_id().with(i), Sense::click());
-                    highlight(ui, background, rect, &response, chosen, i == 0);
-                    hit_hover_preview(&response, hit, &subtitle);
-                    a11y::list_box_option(&response, &format!("{}, {subtitle}", hit.name), chosen);
-                    if response.clicked() {
-                        clicked = Some(hit.clone());
+            egui::Frame::new()
+                .fill(p.bg)
+                .stroke(Stroke::new(1.0_f32, p.rule))
+                .corner_radius(8.0)
+                .show(ui, |ui| {
+                    a11y::list_box(ui, "Files");
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for (i, hit) in self.listed().iter().enumerate() {
+                        let chosen = selected == Some(&hit.path);
+                        let subtitle = subtitle(hit);
+                        let background = ui.painter().add(egui::Shape::Noop);
+                        let rect = row(ui, hit, &subtitle);
+                        let response = ui.interact(rect, ui.scope_id().with(i), Sense::click());
+                        highlight(ui, background, rect, &response, chosen, i == 0);
+                        hit_hover_preview(&response, hit, &subtitle);
+                        a11y::list_box_option(
+                            &response,
+                            &format!("{}, {subtitle}", hit.name),
+                            chosen,
+                        );
+                        if response.clicked() {
+                            clicked = Some(hit.clone());
+                        }
                     }
-                }
-            });
+                });
         });
         clicked
     }
