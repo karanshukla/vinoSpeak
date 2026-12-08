@@ -113,14 +113,18 @@ impl App {
 
     /// The search field and Open file button, filling the row.
     pub(super) fn search_row(&mut self, ui: &mut egui::Ui) {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = GAP;
-            self.open_button(ui);
-            let width = ui.available_width().max(120.0);
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                self.search_field(ui, width);
-            });
-        });
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), widgets::CONTROL_HEIGHT),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = GAP;
+                self.open_button(ui);
+                let width = ui.available_width().max(120.0);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    self.search_field(ui, width);
+                });
+            },
+        );
     }
 
     fn search_field(&mut self, ui: &mut egui::Ui, width: f32) {
