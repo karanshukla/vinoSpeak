@@ -151,35 +151,35 @@ fn hit_hover_preview(response: &egui::Response, hit: &Hit, subtitle: &str) {
     });
 }
 
-impl App {
-    /// Compact button to return to the currently open document.
-    pub(super) fn resume_reading_button(&mut self, ui: &mut egui::Ui, hit: &Hit) {
-        if ui
-            .add(
-                Button::tonal("Continue reading")
-                    .icon(Icon::Speaker)
-                    .small(),
-            )
-            .on_hover_text(format!("Back to {}", hit.name))
-            .clicked()
-        {
-            self.listing = false;
-        }
-    }
+/// Compact button to return to the currently open document; returns true if clicked.
+pub(super) fn resume_reading_button(ui: &mut egui::Ui, hit: &Hit) -> bool {
+    ui.add(
+        Button::tonal("Continue reading")
+            .icon(Icon::Speaker)
+            .small(),
+    )
+    .on_hover_text(format!("Back to {}", hit.name))
+    .clicked()
+}
 
+impl App {
     /// The Read page's file browser: search, Open file, and recent files/sessions.
     pub(super) fn files_page(&mut self, ui: &mut egui::Ui, bar: bool) {
         ui.set_max_width(widgets::CONTENT_MAX);
         if !bar {
+            let mut resume = false;
             ui.horizontal(|ui| {
                 let title = widgets::title(ui, "Read");
                 a11y::heading(&title, "Read", 2);
-                if let Some(hit) = self.selected.clone() {
+                if let Some(hit) = &self.selected {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        self.resume_reading_button(ui, &hit);
+                        resume = resume_reading_button(ui, hit);
                     });
                 }
             });
+            if resume {
+                self.listing = false;
+            }
             ui.add_space(10.0);
         }
         self.search_row(ui);

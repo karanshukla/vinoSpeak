@@ -418,12 +418,25 @@ impl App {
         let bar = wide && self.app_title_bar;
         let inset = widgets::content_inset(window);
         if bar {
+            let resume_hit = (self.page == Page::Reader && self.listing)
+                .then(|| self.selected.clone())
+                .flatten();
+            let mut resume_reading = false;
             vino_ui::window::bar(
                 root,
                 inset,
                 |ui| self.bar_title(ui),
-                |ui| self.bar_beside(ui),
+                |ui| {
+                    if let Some(hit) = &resume_hit
+                        && results::resume_reading_button(ui, hit)
+                    {
+                        resume_reading = true;
+                    }
+                },
             );
+            if resume_reading {
+                self.listing = false;
+            }
         }
         self.page(root, wide, bar, inset);
         self.drop_overlay(ctx);
@@ -470,17 +483,6 @@ impl App {
             a11y::heading(&title, name, 2);
         } else if let Some(hit) = self.selected.clone() {
             self.reader_title_row(ui, &hit);
-        }
-    }
-
-    /// Action tucked beside the window buttons when browsing Read files with a
-    /// document already open.
-    fn bar_beside(&mut self, ui: &mut egui::Ui) {
-        if self.page == Page::Reader
-            && self.listing
-            && let Some(hit) = self.selected.clone()
-        {
-            self.resume_reading_button(ui, &hit);
         }
     }
 
