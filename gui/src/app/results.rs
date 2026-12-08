@@ -15,6 +15,21 @@ use crate::search::{Hit, Kind};
 
 const TILE: f32 = 30.0;
 
+fn shorten_home(place: &str) -> String {
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        let home = home.to_string_lossy();
+        if place == home.as_ref() {
+            return "~".to_owned();
+        }
+        if let Some(rest) = place.strip_prefix(home.as_ref())
+            && (rest.starts_with('/') || rest.starts_with(':'))
+        {
+            return format!("~{rest}");
+        }
+    }
+    place.to_owned()
+}
+
 /// The line under a file's name. vinoSearch describes a hit as
 /// "dir:line  snippet" and a recent file as "dir  Changed ... ago"; the two
 /// spaces become a dot.
@@ -23,8 +38,8 @@ fn subtitle(hit: &Hit) -> String {
         return "Image · No readable text".to_owned();
     }
     match hit.description.split_once("  ") {
-        Some((place, detail)) => format!("{place} · {}", detail.trim()),
-        None => hit.description.clone(),
+        Some((place, detail)) => format!("{} · {}", shorten_home(place), detail.trim()),
+        None => shorten_home(&hit.description),
     }
 }
 
@@ -47,14 +62,14 @@ fn row(ui: &mut egui::Ui, hit: &Hit, subtitle: &str) -> egui::Rect {
         theme::semibold()
     });
     let shown = egui::Frame::new()
-        .inner_margin(Margin::symmetric(10, 9))
+        .inner_margin(Margin::symmetric(12, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
                 tile(ui, hit);
                 ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.spacing_mut().item_spacing.y = 2.0;
                     ui.add(
                         egui::Label::new(if faded { name.color(p.muted) } else { name })
                             .truncate()
@@ -71,32 +86,35 @@ fn row(ui: &mut egui::Ui, hit: &Hit, subtitle: &str) -> egui::Rect {
     shown.response.rect
 }
 
-/// The row's fill, hairline divider, and edge-anchored selection bar, painted
-/// into `background` under its content.
+/// The row's fill, hairline divider, and selection bar, painted into
+/// `background` under its content.
 fn highlight(
     ui: &egui::Ui,
     background: egui::layers::ShapeIdx,
     rect: egui::Rect,
     response: &egui::Response,
     chosen: bool,
+    first: bool,
 ) {
     let p = theme::palette(ui.ctx());
     let painter = ui.painter();
     if chosen {
         painter.set(background, egui::Shape::rect_filled(rect, 0.0, p.tint));
-        painter.rect_filled(
-            egui::Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height())),
-            0.0,
-            p.accent,
+        let bar = egui::Rect::from_min_max(
+            egui::pos2(rect.left() + 2.0, rect.top() + 6.0),
+            egui::pos2(rect.left() + 5.0, rect.bottom() - 6.0),
         );
+        painter.rect_filled(bar, 1.5, p.accent);
     } else if response.hovered() {
         painter.set(background, egui::Shape::rect_filled(rect, 0.0, p.field));
     }
-    painter.hline(
-        rect.left()..=rect.right(),
-        rect.top(),
-        Stroke::new(1.0_f32, p.rule),
-    );
+    if !first {
+        painter.hline(
+            rect.left()..=rect.right(),
+            rect.top(),
+            Stroke::new(1.0_f32, p.rule),
+        );
+    }
     if response.has_focus() {
         painter.rect_stroke(
             rect,
@@ -133,27 +151,39 @@ fn hit_hover_preview(response: &egui::Response, hit: &Hit, subtitle: &str) {
     });
 }
 
+/// Compact button to return to the currently open document; returns true if clicked.
+pub(super) fn resume_reading_button(ui: &mut egui::Ui, hit: &Hit) -> bool {
+    ui.add(
+        Button::tonal("Continue reading")
+            .icon(Icon::Speaker)
+            .small(),
+    )
+    .on_hover_text(format!("Back to {}", hit.name))
+    .clicked()
+}
+
 impl App {
     /// The Read page's file browser: search, Open file, and recent files/sessions.
     pub(super) fn files_page(&mut self, ui: &mut egui::Ui, bar: bool) {
-        if !bar || self.selected.is_some() {
+        ui.set_max_width(widgets::CONTENT_MAX);
+        if !bar {
+            let mut resume = false;
             ui.horizontal(|ui| {
-                if !bar {
-                    let title = widgets::title(ui, "Read");
-                    a11y::heading(&title, "Read", 2);
-                }
+                let title = widgets::title(ui, "Read");
+                a11y::heading(&title, "Read", 2);
                 if let Some(hit) = &self.selected {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let label = format!("Back to {}", hit.name);
-                        if ui.add(Button::tonal(label).small()).clicked() {
-                            self.listing = false;
-                        }
+                        resume = resume_reading_button(ui, hit);
                     });
                 }
             });
+            if resume {
+                self.listing = false;
+            }
             ui.add_space(10.0);
         }
         self.search_row(ui);
+        ui.add_space(6.0);
         self.results(ui);
     }
 
@@ -174,7 +204,7 @@ impl App {
 
     pub(super) fn results(&mut self, ui: &mut egui::Ui) {
         if self.vinosearch_missing.is_some() {
-            ui.add_space(10.0);
+            ui.add_space(8.0);
             widgets::banner(
                 ui,
                 Tone::Info,
@@ -186,7 +216,7 @@ impl App {
                 },
             );
         } else if let Some(note) = self.search_note() {
-            ui.add_space(10.0);
+            ui.add_space(8.0);
             a11y::live(&widgets::muted(ui, note));
         }
         let no_search = self.vinosearch_missing.is_some();
@@ -198,12 +228,6 @@ impl App {
         widgets::group_label(ui, heading);
         if !self.showing_hits() && self.recent.is_empty() {
             widgets::muted(ui, empty);
-            if no_search {
-                ui.add_space(8.0);
-                if ui.add(Button::secondary("Open file…").small()).clicked() {
-                    self.ask_for_a_file(ui.ctx());
-                }
-            }
             return;
         }
         if let Some(hit) = self.file_list(ui) {
@@ -212,36 +236,38 @@ impl App {
         }
     }
 
-    /// The listed files as a list box; the one clicked this frame.
+    /// The listed files as a list box inside a rounded card; the one clicked
+    /// this frame.
     fn file_list(&self, ui: &mut egui::Ui) -> Option<Hit> {
         let p = theme::palette(ui.ctx());
         let selected = self.selected.as_ref().map(|h| &h.path);
         let mut clicked = None;
-        widgets::page_scroll(ui, "the files", f32::INFINITY, |ui| {
-            a11y::list_box(ui, "Files");
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let mut last_rect = None;
-            for (i, hit) in self.listed().iter().enumerate() {
-                let chosen = selected == Some(&hit.path);
-                let subtitle = subtitle(hit);
-                let background = ui.painter().add(egui::Shape::Noop);
-                let rect = row(ui, hit, &subtitle);
-                last_rect = Some(rect);
-                let response = ui.interact(rect, ui.scope_id().with(i), Sense::click());
-                highlight(ui, background, rect, &response, chosen);
-                hit_hover_preview(&response, hit, &subtitle);
-                a11y::list_box_option(&response, &format!("{}, {subtitle}", hit.name), chosen);
-                if response.clicked() {
-                    clicked = Some(hit.clone());
-                }
-            }
-            if let Some(rect) = last_rect {
-                ui.painter().hline(
-                    rect.left()..=rect.right(),
-                    rect.bottom(),
-                    Stroke::new(1.0_f32, p.rule),
-                );
-            }
+        widgets::page_scroll(ui, "the files", widgets::CONTENT_MAX, |ui| {
+            egui::Frame::new()
+                .fill(p.bg)
+                .stroke(Stroke::new(1.0_f32, p.rule))
+                .corner_radius(8.0)
+                .show(ui, |ui| {
+                    a11y::list_box(ui, "Files");
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for (i, hit) in self.listed().iter().enumerate() {
+                        let chosen = selected == Some(&hit.path);
+                        let subtitle = subtitle(hit);
+                        let background = ui.painter().add(egui::Shape::Noop);
+                        let rect = row(ui, hit, &subtitle);
+                        let response = ui.interact(rect, ui.scope_id().with(i), Sense::click());
+                        highlight(ui, background, rect, &response, chosen, i == 0);
+                        hit_hover_preview(&response, hit, &subtitle);
+                        a11y::list_box_option(
+                            &response,
+                            &format!("{}, {subtitle}", hit.name),
+                            chosen,
+                        );
+                        if response.clicked() {
+                            clicked = Some(hit.clone());
+                        }
+                    }
+                });
         });
         clicked
     }

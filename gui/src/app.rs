@@ -418,7 +418,25 @@ impl App {
         let bar = wide && self.app_title_bar;
         let inset = widgets::content_inset(window);
         if bar {
-            vino_ui::window::bar(root, inset, |ui| self.bar_title(ui), |_| {});
+            let resume_hit = (self.page == Page::Reader && self.listing)
+                .then(|| self.selected.clone())
+                .flatten();
+            let mut resume_reading = false;
+            vino_ui::window::bar(
+                root,
+                inset,
+                |ui| self.bar_title(ui),
+                |ui| {
+                    if let Some(hit) = &resume_hit
+                        && results::resume_reading_button(ui, hit)
+                    {
+                        resume_reading = true;
+                    }
+                },
+            );
+            if resume_reading {
+                self.listing = false;
+            }
         }
         self.page(root, wide, bar, inset);
         self.drop_overlay(ctx);
