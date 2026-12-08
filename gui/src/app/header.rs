@@ -111,13 +111,15 @@ impl App {
         }
     }
 
-    /// The search field and Open, filling the row.
+    /// The search field and Open file button, filling the row.
     pub(super) fn search_row(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = GAP;
-            let open = widgets::CONTROL_HEIGHT;
-            self.search_field(ui, ui.available_width() - open - GAP);
             self.open_button(ui);
+            let width = ui.available_width().max(120.0);
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                self.search_field(ui, width);
+            });
         });
     }
 
@@ -142,13 +144,10 @@ impl App {
     }
 
     fn open_button(&mut self, ui: &mut egui::Ui) {
-        let open = widgets::icon_button(
-            ui,
-            widgets::ButtonKind::Secondary,
-            Icon::Folder,
-            "Open a file",
-        );
-        if open.clicked() {
+        if ui
+            .add(widgets::Button::secondary("Open file…").icon(Icon::Folder))
+            .clicked()
+        {
             self.ask_for_a_file(ui.ctx());
         }
     }
