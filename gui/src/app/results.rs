@@ -165,26 +165,26 @@ pub(super) fn resume_reading_button(ui: &mut egui::Ui, hit: &Hit) -> bool {
 impl App {
     /// The Read page's file browser: search, Open file, and recent files/sessions.
     pub(super) fn files_page(&mut self, ui: &mut egui::Ui, bar: bool) {
-        ui.set_max_width(widgets::CONTENT_MAX);
-        if !bar {
-            let mut resume = false;
-            ui.horizontal(|ui| {
-                let title = widgets::title(ui, "Read");
-                a11y::heading(&title, "Read", 2);
-                if let Some(hit) = &self.selected {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        widgets::page_scroll(ui, "the files", widgets::CONTENT_MAX, |ui| {
+            if !bar {
+                let mut resume = false;
+                ui.horizontal(|ui| {
+                    let title = widgets::title(ui, "Read");
+                    a11y::heading(&title, "Read", 2);
+                    if let Some(hit) = &self.selected {
+                        ui.add_space(10.0);
                         resume = resume_reading_button(ui, hit);
-                    });
+                    }
+                });
+                if resume {
+                    self.listing = false;
                 }
-            });
-            if resume {
-                self.listing = false;
+                ui.add_space(10.0);
             }
-            ui.add_space(10.0);
-        }
-        self.search_row(ui);
-        ui.add_space(6.0);
-        self.results(ui);
+            self.search_row(ui);
+            ui.add_space(6.0);
+            self.results(ui);
+        });
     }
 
     /// What the search is doing, when that isn't a list of hits.
@@ -242,33 +242,27 @@ impl App {
         let p = theme::palette(ui.ctx());
         let selected = self.selected.as_ref().map(|h| &h.path);
         let mut clicked = None;
-        widgets::page_scroll(ui, "the files", widgets::CONTENT_MAX, |ui| {
-            egui::Frame::new()
-                .fill(p.bg)
-                .stroke(Stroke::new(1.0_f32, p.rule))
-                .corner_radius(8.0)
-                .show(ui, |ui| {
-                    a11y::list_box(ui, "Files");
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    for (i, hit) in self.listed().iter().enumerate() {
-                        let chosen = selected == Some(&hit.path);
-                        let subtitle = subtitle(hit);
-                        let background = ui.painter().add(egui::Shape::Noop);
-                        let rect = row(ui, hit, &subtitle);
-                        let response = ui.interact(rect, ui.scope_id().with(i), Sense::click());
-                        highlight(ui, background, rect, &response, chosen, i == 0);
-                        hit_hover_preview(&response, hit, &subtitle);
-                        a11y::list_box_option(
-                            &response,
-                            &format!("{}, {subtitle}", hit.name),
-                            chosen,
-                        );
-                        if response.clicked() {
-                            clicked = Some(hit.clone());
-                        }
+        egui::Frame::new()
+            .fill(p.bg)
+            .stroke(Stroke::new(1.0_f32, p.rule))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                a11y::list_box(ui, "Files");
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for (i, hit) in self.listed().iter().enumerate() {
+                    let chosen = selected == Some(&hit.path);
+                    let subtitle = subtitle(hit);
+                    let background = ui.painter().add(egui::Shape::Noop);
+                    let rect = row(ui, hit, &subtitle);
+                    let response = ui.interact(rect, ui.scope_id().with(i), Sense::click());
+                    highlight(ui, background, rect, &response, chosen, i == 0);
+                    hit_hover_preview(&response, hit, &subtitle);
+                    a11y::list_box_option(&response, &format!("{}, {subtitle}", hit.name), chosen);
+                    if response.clicked() {
+                        clicked = Some(hit.clone());
                     }
-                });
-        });
+                }
+            });
         clicked
     }
 }
