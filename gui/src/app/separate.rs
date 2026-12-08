@@ -3,7 +3,8 @@
 //! export individual stems or the current mix, or send a stem to Transcribe.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 
 use eframe::egui;
 use vino_ui::a11y;
@@ -29,13 +30,16 @@ pub(super) struct SeparateState {
     pub(super) end_text: String,
     pub(super) generation: u64,
     pub(super) running: bool,
+    pub(super) cancel: Option<Arc<AtomicBool>>,
     pub(super) progress: Option<(usize, usize)>,
     pub(super) result: Option<SeparateResult>,
     pub(super) mixer: Option<(StemMixer, mpsc::Receiver<MixerEvent>)>,
     pub(super) playing: bool,
+    pub(super) looping: bool,
     pub(super) position: f64,
     pub(super) duration: f64,
     pub(super) volume_pct: u8,
+    pub(super) muted: bool,
     pub(super) status: Option<String>,
     pub(super) error: Option<String>,
 }
@@ -49,13 +53,16 @@ impl Default for SeparateState {
             end_text: String::new(),
             generation: 0,
             running: false,
+            cancel: None,
             progress: None,
             result: None,
             mixer: None,
             playing: false,
+            looping: false,
             position: 0.0,
             duration: 0.0,
             volume_pct: 100,
+            muted: false,
             status: None,
             error: None,
         }
@@ -84,6 +91,9 @@ fn stem_output_dir(input: &Path, model: StemModel) -> PathBuf {
 
 impl App {
     pub(super) fn set_separate_file(&mut self, path: PathBuf) {
+        if let Some(parent) = path.parent() {
+            self.last_audio_dir = Some(parent.to_path_buf());
+        }
         self.separate.mixer = None;
         self.separate.playing = false;
         self.separate.position = 0.0;
@@ -97,8 +107,10 @@ impl App {
     pub(super) fn separate_page(&mut self, ui: &mut egui::Ui, bar: bool) {
         let mut ask_file = false;
         let mut start_sep = false;
+        let mut cancel_sep = false;
         let mut toggle_play = false;
         let mut stop_play = false;
+        let mut loop_changed = false;
         let mut seek_to: Option<f64> = None;
         let mut export_mix = false;
         let mut export_stem: Option<(String, PathBuf)> = None;
@@ -120,7 +132,7 @@ impl App {
             widgets::group_label(ui, "Audio");
             widgets::group_help(
                 ui,
-                "Split a song or clip into stems with HTDemucs on OpenVINO (GPU recommended).",
+                "Split a song or clip into stems with HTDemucs on OpenVINO (4-stem NPU split, 6-stem GPU).",
             );
             widgets::group(ui, |ui| {
                 let (file_title, file_help) = match &self.separate.file {
@@ -193,6 +205,9 @@ impl App {
                             {
                                 widgets::progress(ui, done as f32 / total as f32, 120.0);
                             }
+                            if ui.add(Button::secondary("Cancel").small()).clicked() {
+                                cancel_sep = true;
+                            }
                         });
                     } else {
                         let ready = self.separate.file.is_some();
@@ -211,7 +226,7 @@ impl App {
                 widgets::group_label(ui, "Stems");
                 widgets::group_help(
                     ui,
-                    "Solo or mute stems in real time, export a stem or the current mix, or send a stem to Transcribe.",
+                    "Solo, mute, or dial each stem's level in real time, export a stem or the current mix, or send a stem to Transcribe.",
                 );
                 widgets::group(ui, |ui| {
                     let duration = self.separate.duration;
@@ -238,6 +253,11 @@ impl App {
                             {
                                 stop_play = true;
                             }
+                            let prev_loop = self.separate.looping;
+                            widgets::toggle_chip(ui, &mut self.separate.looping, "Loop", None);
+                            if self.separate.looping != prev_loop {
+                                loop_changed = true;
+                            }
                             if ui
                                 .add(Button::tonal("Export mix…").icon(Icon::Download).small())
                                 .clicked()
@@ -248,11 +268,37 @@ impl App {
                     });
 
                     Row::new("Volume").show(ui, |ui, named| {
-                        let prev = self.separate.volume_pct;
-                        widgets::slider(ui, named, &mut self.separate.volume_pct, 0..=100, "%");
-                        if self.separate.volume_pct != prev {
-                            volume_changed = true;
-                        }
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            let silent = self.separate.muted || self.separate.volume_pct == 0;
+                            let mute_icon = if silent {
+                                Icon::VolumeOff
+                            } else {
+                                Icon::Speaker
+                            };
+                            let mute_label = if self.separate.muted {
+                                "Unmute stems"
+                            } else {
+                                "Mute stems"
+                            };
+                            if widgets::icon_button(
+                                ui,
+                                widgets::ButtonKind::Ghost,
+                                mute_icon,
+                                mute_label,
+                            )
+                            .clicked()
+                            {
+                                self.separate.muted = !self.separate.muted;
+                                volume_changed = true;
+                            }
+                            let prev = self.separate.volume_pct;
+                            widgets::slider(ui, named, &mut self.separate.volume_pct, 0..=100, "%");
+                            if self.separate.volume_pct != prev {
+                                self.separate.muted = false;
+                                volume_changed = true;
+                            }
+                        });
                     });
 
                     if duration > 0.0 {
@@ -280,9 +326,22 @@ impl App {
                         let path_note = file_label(&stem.path);
                         let prev_solo = stem.solo;
                         let prev_muted = stem.muted;
+                        let mut gain_pct = (stem.gain * 100.0).round() as u8;
+                        let prev_gain_pct = gain_pct;
                         Row::new(&label).help(&path_note).show(ui, |ui, _| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 6.0;
+                                let prev_w = ui.spacing().slider_width;
+                                ui.spacing_mut().slider_width = 72.0;
+                                let slider = ui
+                                    .add(
+                                        egui::Slider::new(&mut gain_pct, 0..=100).show_value(false),
+                                    )
+                                    .on_hover_text(format!("{label} level: {gain_pct}%"));
+                                ui.ctx().accesskit_node_builder(slider.id, |node| {
+                                    node.set_label(format!("{label} level"));
+                                });
+                                ui.spacing_mut().slider_width = prev_w;
                                 widgets::toggle_chip(ui, &mut stem.solo, "Solo", None);
                                 widgets::toggle_chip(ui, &mut stem.muted, "Mute", None);
                                 if ui.add(Button::secondary("Export…").small()).clicked() {
@@ -293,6 +352,10 @@ impl App {
                                 }
                             });
                         });
+                        if gain_pct != prev_gain_pct {
+                            stem.gain = f32::from(gain_pct) / 100.0;
+                            gains_changed = true;
+                        }
                         if stem.solo != prev_solo || stem.muted != prev_muted {
                             gains_changed = true;
                         }
@@ -315,11 +378,22 @@ impl App {
         if start_sep {
             self.start_separation(&ctx);
         }
+        if cancel_sep {
+            self.cancel_separation();
+        }
         if gains_changed {
             self.sync_separate_gains();
         }
         if volume_changed && let Some((mixer, _)) = &mut self.separate.mixer {
-            mixer.set_volume(f32::from(self.separate.volume_pct) / 100.0);
+            let vol = if self.separate.muted {
+                0.0
+            } else {
+                f32::from(self.separate.volume_pct) / 100.0
+            };
+            mixer.set_volume(vol);
+        }
+        if loop_changed && let Some((mixer, _)) = &mut self.separate.mixer {
+            mixer.set_loop(self.separate.looping);
         }
         if toggle_play {
             self.toggle_separate_playback();
@@ -348,13 +422,24 @@ impl App {
 
     pub(super) fn ask_for_audio_file(&self, ctx: &egui::Context, for_page: Page) {
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        let start_dir = self.last_audio_dir.clone();
         std::thread::spawn(move || {
             let _ = tx.send(Reply::OpenedAudio {
                 for_page,
-                chosen: open::audio_dialog(),
+                chosen: open::audio_dialog(start_dir.as_deref()),
             });
             ctx.request_repaint();
         });
+    }
+
+    fn cancel_separation(&mut self) {
+        if let Some(cancel) = self.separate.cancel.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        self.separate.generation += 1;
+        self.separate.running = false;
+        self.separate.progress = None;
+        self.separate.status = Some("Cancelled.".to_owned());
     }
 
     fn start_separation(&mut self, ctx: &egui::Context) {
@@ -368,6 +453,11 @@ impl App {
                 return;
             }
         };
+        if let Some(prev) = self.separate.cancel.take() {
+            prev.store(true, Ordering::Relaxed);
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.separate.cancel = Some(cancel.clone());
         self.separate.mixer = None;
         self.separate.playing = false;
         self.separate.position = 0.0;
@@ -394,6 +484,7 @@ impl App {
                 model,
                 start,
                 end,
+                cancel,
                 move |done, total| {
                     let _ = prog_tx.send(Reply::SeparateProgress(generation, done, total));
                     prog_ctx.request_repaint();
@@ -415,6 +506,7 @@ impl App {
             return;
         }
         self.separate.running = false;
+        self.separate.cancel = None;
         self.separate.progress = None;
         match result {
             Ok(separated) => {
@@ -424,7 +516,11 @@ impl App {
                     .iter()
                     .map(|s| (s.name.clone(), s.path.clone()))
                     .collect();
-                let vol = if self.muted { 0.0 } else { self.volume };
+                let vol = if self.separate.muted {
+                    0.0
+                } else {
+                    f32::from(self.separate.volume_pct) / 100.0
+                };
                 match StemMixer::spawn(
                     &self.vinospeak,
                     &inputs,
@@ -433,8 +529,11 @@ impl App {
                     None,
                     None,
                 ) {
-                    Ok(mixer) => {
-                        self.separate.mixer = Some(mixer);
+                    Ok((mut mixer, rx)) => {
+                        if self.separate.looping {
+                            mixer.set_loop(true);
+                        }
+                        self.separate.mixer = Some((mixer, rx));
                         self.separate.status = Some(format!(
                             "Separated {count} stems ({}) into {}",
                             separated.model,

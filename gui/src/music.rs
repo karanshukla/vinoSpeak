@@ -5,7 +5,9 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Map, Value, json};
@@ -45,10 +47,11 @@ impl TranscribeMode {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StemTrack {
     pub name: String,
     pub path: PathBuf,
+    pub gain: f32,
     pub solo: bool,
     pub muted: bool,
 }
@@ -95,14 +98,15 @@ pub enum MixerEvent {
 }
 
 /// Effective per-stem playback gains: if any stem is soloed, only soloed stems
-/// are audible; otherwise every unmuted stem is audible.
+/// are audible; otherwise every unmuted stem is scaled by its gain slider.
 pub fn effective_gains(stems: &[StemTrack]) -> Vec<(String, f32)> {
     let any_solo = stems.iter().any(|s| s.solo);
     stems
         .iter()
         .map(|s| {
             let active = if any_solo { s.solo } else { !s.muted };
-            (s.name.clone(), if active { 1.0 } else { 0.0 })
+            let gain = if active { s.gain.clamp(0.0, 1.0) } else { 0.0 };
+            (s.name.clone(), gain)
         })
         .collect()
 }
@@ -208,6 +212,7 @@ fn parse_separate_json(stdout: &str) -> Result<SeparateResult> {
             path.as_str().map(|p| StemTrack {
                 name: name.clone(),
                 path: PathBuf::from(p),
+                gain: 1.0,
                 solo: false,
                 muted: false,
             })
@@ -248,6 +253,7 @@ fn parse_notes_json(stdout: &str) -> Result<Vec<DetectedNote>> {
 
 fn run_with_progress(
     mut cmd: Command,
+    cancel: Arc<AtomicBool>,
     on_progress: impl Fn(usize, usize) + Send + 'static,
 ) -> Result<String> {
     let mut child = cmd
@@ -270,13 +276,31 @@ fn run_with_progress(
         }
         last_err
     });
+    let stdout = child.stdout.take();
+    let out_thread = std::thread::spawn(move || {
+        let mut buf = String::new();
+        if let Some(mut out) = stdout {
+            let _ = out.read_to_string(&mut buf);
+        }
+        buf
+    });
 
-    let mut stdout = String::new();
-    if let Some(mut out) = child.stdout.take() {
-        let _ = out.read_to_string(&mut stdout);
-    }
-    let status = child.wait()?;
+    let status = loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = err_thread.join();
+            let _ = out_thread.join();
+            bail!("Cancelled.");
+        }
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    };
+
     let last_err = err_thread.join().unwrap_or_default();
+    let stdout = out_thread.join().unwrap_or_default();
     if !status.success() {
         let detail = last_err
             .strip_prefix("vinospeak: error: ")
@@ -291,6 +315,7 @@ fn run_with_progress(
 }
 
 /// Run `vinospeak separate` and stream JSON progress updates.
+#[allow(clippy::too_many_arguments)]
 pub fn run_separate(
     vinospeak: &Path,
     input: &Path,
@@ -298,6 +323,7 @@ pub fn run_separate(
     model: StemModel,
     start: Option<f64>,
     end: Option<f64>,
+    cancel: Arc<AtomicBool>,
     on_progress: impl Fn(usize, usize) + Send + 'static,
 ) -> Result<SeparateResult> {
     let mut cmd = Command::new(vinospeak);
@@ -312,11 +338,12 @@ pub fn run_separate(
     if let Some(e) = end {
         cmd.args(["--end", &e.to_string()]);
     }
-    let stdout = run_with_progress(cmd, on_progress)?;
+    let stdout = run_with_progress(cmd, cancel, on_progress)?;
     parse_separate_json(&stdout)
 }
 
 /// Run `vinospeak notes` or `vinospeak pitch`, optionally writing a MIDI file.
+#[allow(clippy::too_many_arguments)]
 pub fn run_transcribe(
     vinospeak: &Path,
     input: &Path,
@@ -324,6 +351,7 @@ pub fn run_transcribe(
     output_midi: Option<&Path>,
     start: Option<f64>,
     end: Option<f64>,
+    cancel: Arc<AtomicBool>,
     on_progress: impl Fn(usize, usize) + Send + 'static,
 ) -> Result<Vec<DetectedNote>> {
     let mut cmd = Command::new(vinospeak);
@@ -337,7 +365,7 @@ pub fn run_transcribe(
     if let Some(e) = end {
         cmd.args(["--end", &e.to_string()]);
     }
-    let stdout = run_with_progress(cmd, on_progress)?;
+    let stdout = run_with_progress(cmd, cancel, on_progress)?;
     parse_notes_json(&stdout)
 }
 
@@ -464,6 +492,10 @@ impl StemMixer {
         self.send(&json!({"op": "volume", "volume": volume}));
     }
 
+    pub fn set_loop(&mut self, enabled: bool) {
+        self.send(&json!({"op": "loop", "enabled": enabled}));
+    }
+
     pub fn set_gains(&mut self, gains: &[(String, f32)]) {
         let mut map = Map::new();
         for (name, gain) in gains {
@@ -515,7 +547,7 @@ pub fn run_slow(
     if let Some(e) = end {
         cmd.args(["--end", &e.to_string()]);
     }
-    let _ = run_with_progress(cmd, |_, _| {})?;
+    let _ = run_with_progress(cmd, Arc::new(AtomicBool::new(false)), |_, _| {})?;
     Ok(output.to_path_buf())
 }
 
@@ -536,7 +568,7 @@ pub fn run_check(
     if let Some(e) = end {
         cmd.args(["--end", &e.to_string()]);
     }
-    let _ = run_with_progress(cmd, |_, _| {})?;
+    let _ = run_with_progress(cmd, Arc::new(AtomicBool::new(false)), |_, _| {})?;
     Ok(output.to_path_buf())
 }
 
@@ -658,24 +690,26 @@ mod tests {
             StemTrack {
                 name: "drums".into(),
                 path: PathBuf::from("drums.wav"),
+                gain: 0.75,
                 solo: false,
                 muted: true,
             },
             StemTrack {
                 name: "vocals".into(),
                 path: PathBuf::from("vocals.wav"),
+                gain: 0.5,
                 solo: false,
                 muted: false,
             },
         ];
         assert_eq!(
             effective_gains(&stems),
-            vec![("drums".into(), 0.0), ("vocals".into(), 1.0)]
+            vec![("drums".into(), 0.0), ("vocals".into(), 0.5)]
         );
         stems[0].solo = true;
         assert_eq!(
             effective_gains(&stems),
-            vec![("drums".into(), 1.0), ("vocals".into(), 0.0)]
+            vec![("drums".into(), 0.75), ("vocals".into(), 0.0)]
         );
     }
 

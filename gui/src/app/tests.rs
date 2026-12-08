@@ -1890,8 +1890,10 @@ fn separate_page_separates_stems_and_sends_solo_mute_gains() {
     wait_for(&mut h, "Separate stems");
 
     let song = scratch.file("song.mp3", "").path;
+    let song_dir = song.parent().unwrap().to_path_buf();
     h.state_mut().set_separate_file(song);
     h.run();
+    assert_eq!(h.state().last_audio_dir.as_ref(), Some(&song_dir));
 
     h.get_by_role_and_label(Role::Button, "Separate stems")
         .click();
@@ -1911,6 +1913,14 @@ fn separate_page_separates_stems_and_sends_solo_mute_gains() {
         std::thread::sleep(Duration::from_millis(10));
         h.step();
     }
+
+    h.get_by_label("Loop").click();
+    h.run();
+    assert!(h.state().separate.looping);
+
+    h.get_by_role_and_label(Role::Button, "Mute stems").click();
+    h.run();
+    assert!(h.state().separate.muted);
 
     h.get_by_role_and_label(Role::Button, "Play").click();
     h.run();

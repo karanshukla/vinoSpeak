@@ -3,7 +3,8 @@
 //! inspect note names on a piano roll and table, and export MIDI.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 
 use eframe::egui::{self, Pos2, Rect, Sense, Stroke, vec2};
 use vino_ui::a11y;
@@ -47,6 +48,7 @@ pub(super) struct TranscribeState {
     pub(super) end_text: String,
     pub(super) generation: u64,
     pub(super) running: bool,
+    pub(super) cancel: Option<Arc<AtomicBool>>,
     pub(super) exporting: bool,
     pub(super) slowing: bool,
     pub(super) checking: bool,
@@ -55,6 +57,9 @@ pub(super) struct TranscribeState {
     pub(super) has_result: bool,
     pub(super) mixer: Option<(StemMixer, mpsc::Receiver<MixerEvent>)>,
     pub(super) playing: bool,
+    pub(super) looping: bool,
+    pub(super) position: f64,
+    pub(super) preview_offset: f64,
     pub(super) status: Option<String>,
     pub(super) error: Option<String>,
 }
@@ -70,6 +75,7 @@ impl Default for TranscribeState {
             end_text: String::new(),
             generation: 0,
             running: false,
+            cancel: None,
             exporting: false,
             slowing: false,
             checking: false,
@@ -78,6 +84,9 @@ impl Default for TranscribeState {
             has_result: false,
             mixer: None,
             playing: false,
+            looping: false,
+            position: 0.0,
+            preview_offset: 0.0,
             status: None,
             error: None,
         }
@@ -91,14 +100,15 @@ fn file_label(path: &Path) -> String {
         .into_owned()
 }
 
-/// Compact piano-roll strip painting detected notes by time (x) and MIDI pitch (y).
-fn piano_roll(ui: &mut egui::Ui, notes: &[DetectedNote]) {
+/// Interactive piano-roll strip painting detected notes by time (x) and MIDI
+/// pitch (y), with hover note readouts and a live playback playhead.
+fn piano_roll(ui: &mut egui::Ui, notes: &[DetectedNote], playhead: Option<f64>) {
     if notes.is_empty() {
         return;
     }
     let p = theme::palette(ui.ctx());
     let width = ui.available_width().max(120.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(width, PIANO_ROLL_HEIGHT), Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, PIANO_ROLL_HEIGHT), Sense::hover());
     if !ui.is_rect_visible(rect) {
         return;
     }
@@ -134,6 +144,8 @@ fn piano_roll(ui: &mut egui::Ui, notes: &[DetectedNote]) {
 
     let inner = rect.shrink(6.0);
     let note_h = (inner.height() / span_p).clamp(3.0, 10.0);
+    let pointer = resp.hover_pos();
+    let mut hovered_note: Option<&DetectedNote> = None;
     for note in notes {
         let x0 = inner.left() + (((note.start - min_t) / span_t) as f32) * inner.width();
         let x1 = (inner.left() + (((note.end - min_t) / span_t) as f32) * inner.width())
@@ -145,14 +157,41 @@ fn piano_roll(ui: &mut egui::Ui, notes: &[DetectedNote]) {
             Pos2::new(x0, (y_center - note_h / 2.0).max(inner.top())),
             Pos2::new(x1, (y_center + note_h / 2.0).min(inner.bottom())),
         );
-        painter.rect_filled(bar, 2.0, p.accent);
+        let is_hovered = pointer.is_some_and(|pos| bar.expand(2.0).contains(pos));
+        if is_hovered {
+            hovered_note = Some(note);
+        }
+        painter.rect_filled(bar, 2.0, if is_hovered { p.text } else { p.accent });
+    }
+
+    if let Some(pos) = playhead
+        && pos >= min_t
+        && pos <= max_t
+    {
+        let x = inner.left() + (((pos - min_t) / span_t) as f32) * inner.width();
+        painter.vline(x, inner.y_range(), Stroke::new(1.5_f32, p.text));
+    }
+
+    if let Some(note) = hovered_note {
+        let dur = (note.end - note.start).max(0.0);
+        resp.on_hover_text(format!(
+            "{} (MIDI {}) · {} – {} ({dur:.2}s)",
+            note.name,
+            note.pitch,
+            format_note_time(note.start),
+            format_note_time(note.end),
+        ));
     }
 }
 
 impl App {
     pub(super) fn set_transcribe_file(&mut self, path: PathBuf) {
+        if let Some(parent) = path.parent() {
+            self.last_audio_dir = Some(parent.to_path_buf());
+        }
         self.transcribe.mixer = None;
         self.transcribe.playing = false;
+        self.transcribe.position = 0.0;
         self.transcribe.notes.clear();
         self.transcribe.has_result = false;
         self.transcribe.error = None;
@@ -163,7 +202,9 @@ impl App {
     pub(super) fn transcribe_page(&mut self, ui: &mut egui::Ui, bar: bool) {
         let mut ask_file = false;
         let mut start_transcribe = false;
+        let mut cancel_transcribe = false;
         let mut toggle_preview = false;
+        let mut loop_changed = false;
         let mut export_midi = false;
         let mut save_slow = false;
         let mut run_check = false;
@@ -255,6 +296,16 @@ impl App {
                                 {
                                     toggle_preview = true;
                                 }
+                                let prev_loop = self.transcribe.looping;
+                                widgets::toggle_chip(
+                                    ui,
+                                    &mut self.transcribe.looping,
+                                    "Loop",
+                                    None,
+                                );
+                                if self.transcribe.looping != prev_loop {
+                                    loop_changed = true;
+                                }
                             });
                         });
                     });
@@ -308,6 +359,9 @@ impl App {
                                 && total > 0
                             {
                                 widgets::progress(ui, done as f32 / total as f32, 120.0);
+                            }
+                            if ui.add(Button::secondary("Cancel").small()).clicked() {
+                                cancel_transcribe = true;
                             }
                         });
                     } else {
@@ -370,7 +424,10 @@ impl App {
 
                     if count > 0 {
                         widgets::group_section(ui, |ui| {
-                            piano_roll(ui, &self.transcribe.notes);
+                            let playhead = self.transcribe.playing.then_some(
+                                self.transcribe.preview_offset + self.transcribe.position,
+                            );
+                            piano_roll(ui, &self.transcribe.notes, playhead);
                             if guitar_tab.is_some() {
                                 ui.add_space(4.0);
                                 ui.horizontal(|ui| {
@@ -454,11 +511,17 @@ impl App {
         if toggle_preview {
             self.toggle_transcribe_preview();
         }
+        if loop_changed && let Some((mixer, _)) = &mut self.transcribe.mixer {
+            mixer.set_loop(self.transcribe.looping);
+        }
         if save_slow {
             self.ask_where_to_save_slow(&ctx);
         }
         if start_transcribe {
             self.start_transcription(&ctx, None);
+        }
+        if cancel_transcribe {
+            self.cancel_transcription();
         }
         if run_check {
             self.start_verify_check(&ctx);
@@ -472,10 +535,22 @@ impl App {
         }
     }
 
+    fn cancel_transcription(&mut self) {
+        if let Some(cancel) = self.transcribe.cancel.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        self.transcribe.generation += 1;
+        self.transcribe.running = false;
+        self.transcribe.exporting = false;
+        self.transcribe.progress = None;
+        self.transcribe.status = Some("Cancelled.".to_owned());
+    }
+
     fn toggle_transcribe_preview(&mut self) {
         if self.transcribe.playing {
             self.transcribe.mixer = None;
             self.transcribe.playing = false;
+            self.transcribe.position = 0.0;
             return;
         }
         let Some(path) = self.transcribe.file.clone() else {
@@ -501,9 +576,14 @@ impl App {
             end,
         ) {
             Ok((mut mixer, rx)) => {
+                if self.transcribe.looping {
+                    mixer.set_loop(true);
+                }
                 mixer.play();
                 self.transcribe.mixer = Some((mixer, rx));
                 self.transcribe.playing = true;
+                self.transcribe.position = 0.0;
+                self.transcribe.preview_offset = start.unwrap_or(0.0);
             }
             Err(err) => {
                 self.transcribe.error = Some(err.to_string());
@@ -523,6 +603,11 @@ impl App {
                     return;
                 }
             };
+        if let Some(prev) = self.transcribe.cancel.take() {
+            prev.store(true, Ordering::Relaxed);
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.transcribe.cancel = Some(cancel.clone());
         self.transcribe.error = None;
         if output_midi.is_some() {
             self.transcribe.exporting = true;
@@ -548,6 +633,7 @@ impl App {
                 output_midi.as_deref(),
                 start,
                 end,
+                cancel,
                 move |done, total| {
                     let _ = prog_tx.send(Reply::TranscribeProgress(generation, done, total));
                     prog_ctx.request_repaint();
@@ -574,6 +660,7 @@ impl App {
             return;
         }
         self.transcribe.running = false;
+        self.transcribe.cancel = None;
         self.transcribe.exporting = false;
         self.transcribe.progress = None;
         match result {
@@ -713,6 +800,7 @@ impl App {
                 Some(&tmp_midi),
                 start,
                 end,
+                Arc::new(AtomicBool::new(false)),
                 |_, _| {},
             )
             .and_then(|_| music::run_check(&vinospeak, &input, &tmp_midi, &tmp_wav, start, end));
@@ -739,6 +827,8 @@ impl App {
                         mixer.play();
                         self.transcribe.mixer = Some((mixer, rx));
                         self.transcribe.playing = true;
+                        self.transcribe.position = 0.0;
+                        self.transcribe.preview_offset = 0.0;
                         self.transcribe.status =
                             Some("Playing original, MIDI, then both together.".to_owned());
                     }
@@ -759,12 +849,20 @@ impl App {
         }
         for ev in events {
             match ev {
+                MixerEvent::Progress {
+                    position, playing, ..
+                } => {
+                    self.transcribe.position = position;
+                    self.transcribe.playing = playing;
+                }
                 MixerEvent::Done => {
                     self.transcribe.playing = false;
+                    self.transcribe.position = 0.0;
                     self.transcribe.mixer = None;
                 }
                 MixerEvent::Error(msg) => {
                     self.transcribe.playing = false;
+                    self.transcribe.position = 0.0;
                     self.transcribe.mixer = None;
                     self.transcribe.error = Some(msg);
                 }

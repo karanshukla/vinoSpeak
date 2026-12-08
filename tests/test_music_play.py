@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -229,7 +230,38 @@ def test_stem_player_pause_seek_while_playing_and_broken_pipe(
     events: list[dict[str, Any]] = []
     play.serve_player(
         {"vocals": tmp_path / "vocals.wav"},
-        stdin=io.StringIO(json.dumps({"op": "play"}) + "\n"),
+        stdin=io.StringIO(
+            json.dumps({"op": "loop", "enabled": True}) + "\n" + json.dumps({"op": "play"}) + "\n"
+        ),
         emit=events.append,
     )
     assert events[0]["event"] == "ready"
+
+
+def test_stem_player_loops_until_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+    sink_cmd = [sys.executable, "-c", "import sys; sys.stdin.buffer.read()"]
+    monkeypatch.setattr(playback, "require_player", lambda: "pw-play")
+    monkeypatch.setattr(playback, "raw_command", lambda *a, **kw: sink_cmd)
+
+    progress_count = 0
+    done = threading.Event()
+    looped = threading.Event()
+
+    def on_progress(_pos: float, _dur: float, playing: bool) -> None:
+        nonlocal progress_count
+        if playing:
+            progress_count += 1
+            if progress_count >= 3:
+                looped.set()
+
+    # 1 slice worth of audio so 3 progress callbacks guarantees >= 2 loop wraps.
+    stems = {"vocals": np.full((2, 2205), 0.1, dtype=np.float32)}
+    player = play.StemPlayer(stems, 44100, on_progress=on_progress, on_done=done.set)
+    try:
+        player.set_loop(True)
+        player.play()
+        assert looped.wait(timeout=3.0)
+        assert not done.is_set()
+        player.stop()
+    finally:
+        player.close()
