@@ -418,25 +418,7 @@ impl App {
         let bar = wide && self.app_title_bar;
         let inset = widgets::content_inset(window);
         if bar {
-            let resume_hit = (self.page == Page::Reader && self.listing)
-                .then(|| self.selected.clone())
-                .flatten();
-            let mut resume_reading = false;
-            vino_ui::window::bar(
-                root,
-                inset,
-                |ui| self.bar_title(ui),
-                |ui| {
-                    if let Some(hit) = &resume_hit
-                        && results::resume_reading_button(ui, hit)
-                    {
-                        resume_reading = true;
-                    }
-                },
-            );
-            if resume_reading {
-                self.listing = false;
-            }
+            vino_ui::window::bar(root, inset, |ui| self.bar_title(ui), |_| {});
         }
         self.page(root, wide, bar, inset);
         self.drop_overlay(ctx);
@@ -481,6 +463,15 @@ impl App {
         if let Some(name) = self.page_title() {
             let title = widgets::title(ui, name);
             a11y::heading(&title, name, 2);
+            if self.page == Page::Reader
+                && self.listing
+                && let Some(hit) = self.selected.clone()
+            {
+                ui.add_space(10.0);
+                if results::resume_reading_button(ui, &hit) {
+                    self.listing = false;
+                }
+            }
         } else if let Some(hit) = self.selected.clone() {
             self.reader_title_row(ui, &hit);
         }
@@ -520,10 +511,7 @@ impl App {
                 };
                 if self.page == Page::Reader && (self.listing || self.selected.is_none()) {
                     egui::Frame::NONE
-                        .inner_margin(Margin {
-                            right: inset as i8,
-                            ..margin
-                        })
+                        .inner_margin(margin)
                         .show(ui, |ui| self.files_page(ui, bar));
                 } else if self.page == Page::Separate {
                     egui::Frame::NONE

@@ -111,10 +111,12 @@ impl App {
         }
     }
 
-    /// The search field and Open file button, filling the row.
+    /// The search field and Open file button, filling the row and vertically
+    /// centered against `widgets::search_field`'s 36px height.
     pub(super) fn search_row(&mut self, ui: &mut egui::Ui) {
+        const SEARCH_HEIGHT: f32 = 36.0;
         ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), widgets::CONTROL_HEIGHT),
+            egui::vec2(ui.available_width(), SEARCH_HEIGHT),
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
                 ui.spacing_mut().item_spacing.x = GAP;
