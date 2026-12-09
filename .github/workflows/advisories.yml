@@ -1,0 +1,31 @@
+name: Advisories
+
+# ci.yml skips pip-audit and cargo audit on PRs, so a new advisory against a
+# locked dependency shows up here daily (and on the next push to main)
+# instead of on every open PR.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: pip-audit, runtime dependencies
+        run: |
+          uv export --frozen --no-dev --no-emit-project > requirements.txt
+          uvx pip-audit==2.10.1 -r requirements.txt --disable-pip --require-hashes
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-audit
+      - run: cargo audit
+        working-directory: gui
