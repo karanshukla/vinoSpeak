@@ -32,7 +32,10 @@ jobs:
       - run: git ls-files -z "*.sh" | xargs -0 shellcheck
       - name: Audit the runtime dependencies
         # What `uv tool install vinospeak` installs, at the locked versions.
-        # Advisories only: Renovate keeps the dev group current.
+        # Advisories only: Renovate keeps the dev group current. Not on PRs: a
+        # new advisory says nothing about the PR's diff and turns every open
+        # PR red at once. Pushes to main and advisories.yml (daily) still run it.
+        if: github.event_name != 'pull_request'
         run: |
           uv export --frozen --no-dev --no-emit-project > requirements.txt
           uvx pip-audit==2.10.1 -r requirements.txt --disable-pip --require-hashes
@@ -147,7 +150,9 @@ jobs:
         with:
           name: gui-coverage
           path: gui/lcov.info
+      # Not on PRs, same as the pip-audit step above.
       - run: cargo audit
+        if: github.event_name != 'pull_request'
 
   # rust-version in gui/Cargo.toml: egui 0.37 (vino-ui's) needs 1.95
   gui-msrv:
