@@ -1,7 +1,7 @@
 //! The player's volume: a mute button and a slider, both heard by the
 //! reading under way.
 
-use eframe::egui::{self, Pos2, Rect, Sense, Shape, Stroke};
+use vino_ui::eframe::egui::{self, Pos2, Rect, Sense, Shape, Stroke};
 use vino_ui::theme;
 
 use super::App;

@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use eframe::egui::{self, RichText};
+use vino_ui::eframe::egui::{self, RichText};
 use vino_ui::a11y;
 use vino_ui::theme;
 use vino_ui::widgets::{self, Button, ChipKind, Row, Tone};

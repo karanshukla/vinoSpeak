@@ -1,7 +1,7 @@
 //! The list in the sidebar, or a narrow window's Files tab: vinoSearch's
 //! hits, or the files changed most recently, one row each.
 
-use eframe::egui::{self, Margin, RichText, Sense, Stroke};
+use vino_ui::eframe::egui::{self, Margin, RichText, Sense, Stroke};
 use vino_ui::a11y;
 use vino_ui::family;
 use vino_ui::file_tile::{self, Format};

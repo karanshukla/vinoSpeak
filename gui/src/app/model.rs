@@ -1,7 +1,7 @@
 //! The downloaded model as the window knows it: how much is on disk, the
 //! voices in it, and deleting it through `vinospeak --delete-model`.
 
-use eframe::egui;
+use vino_ui::eframe::egui;
 
 use super::{App, Reply};
 use crate::{model_cache, voices};

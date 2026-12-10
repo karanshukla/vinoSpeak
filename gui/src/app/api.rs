@@ -1,7 +1,7 @@
 //! Settings' Speech API: `vinospeak --http` on this computer while the switch
 //! is on, so other apps can read text with vinoSpeak.
 
-use eframe::egui;
+use vino_ui::eframe::egui;
 use vino_ui::a11y;
 use vino_ui::widgets::{self, ChipKind, Row, Tone};
 

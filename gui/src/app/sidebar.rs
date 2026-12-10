@@ -3,7 +3,7 @@
 //! and About at its foot. With vino-ui's own title bar its brand is a handle
 //! the window is dragged by.
 
-use eframe::egui::{self, Margin};
+use vino_ui::eframe::egui::{self, Margin};
 use vino_ui::a11y;
 use vino_ui::icons::Icon;
 use vino_ui::theme;

@@ -2,7 +2,7 @@
 name = "vinospeak-gui"
 version = "1.2.1"
 edition = "2024"
-# egui 0.37 (vino-ui's), as vinoWhisper's gui; CI builds with it
+# egui 0.38 (vino-ui's), as vinoWhisper's gui; CI builds with it
 rust-version = "1.95"
 license = "MIT"
 description = "Local AI audio tooling powered by vinoSpeak (speech, stem separation, and transcription)"
@@ -16,16 +16,19 @@ anyhow = "1.0"
 ashpd = { version = "0.14.0", default-features = false, features = ["async-io", "file_chooser"] }
 async-io = "2.6.0"
 humansize = "2"
-eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde_json = "1"
 # lexicon.toml read as vinospeak reads it; written by hand, so no writer
 toml = { version = "1.1", default-features = false, features = ["std", "serde", "parse"] }
 walkdir = "2"
 zbus = "6"
-vino-ui = { package = "vino-user-interface", version = "0.6.3" }
+vino-ui = { package = "vino-user-interface", version = "0.7.0", features = ["eframe"] }
 # A vinoWhisper session's title and whether it has a summary, read as vinoSearch reads them
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
-egui_kittest = { version = "0.37", default-features = false }
+vino-ui = { package = "vino-user-interface", version = "0.7.0", features = ["kittest"] }
+
+# Temporary: vinoUserInterface#54 until vino-user-interface 0.7.0 is on crates.io.
+[patch.crates-io]
+vino-user-interface = { git = "https://github.com/karanshukla/vinoUserInterface", branch = "claude/reexport-eframe" }

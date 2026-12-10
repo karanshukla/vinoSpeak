@@ -4,7 +4,7 @@
 //! Save as… to save it to a file), each under its heading, four or two to a
 //! row. What is set once (the blend, the output, the save format) is on Settings.
 
-use eframe::egui::{self, Color32, RichText, Sense, Stroke};
+use vino_ui::eframe::egui::{self, Color32, RichText, Sense, Stroke};
 use vino_ui::a11y;
 use vino_ui::icons::Icon;
 use vino_ui::theme;

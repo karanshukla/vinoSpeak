@@ -19,7 +19,7 @@ mod voices;
 
 use std::process::ExitCode;
 
-use eframe::egui;
+use vino_ui::eframe::egui;
 
 const APP_ID: &str = "dev.vinospeak.Listen";
 
@@ -46,7 +46,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let app_title_bar = vino_ui::window::app_title_bar();
-    let options = eframe::NativeOptions {
+    let options = vino_ui::eframe::NativeOptions {
         viewport: vino_ui::window::viewport(
             egui::ViewportBuilder::default()
                 .with_title("vinoSpeak")
@@ -56,13 +56,13 @@ fn main() -> ExitCode {
             app_title_bar,
         ),
         // With vsync, KWin can stall a hidden window.
-        glow_options: eframe::egui_glow::GlowConfiguration {
+        glow_options: vino_ui::eframe::egui_glow::GlowConfiguration {
             vsync: false,
             ..Default::default()
         },
         ..Default::default()
     };
-    let result = eframe::run_native(
+    let result = vino_ui::eframe::run_native(
         "vinoSpeak",
         options,
         Box::new(|cc| {

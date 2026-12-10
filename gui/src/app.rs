@@ -46,7 +46,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
-use eframe::egui::{self, Margin};
+use vino_ui::eframe::egui::{self, Margin};
 use vino_ui::a11y;
 use vino_ui::theme;
 use vino_ui::widgets;
@@ -536,12 +536,12 @@ impl App {
     }
 }
 
-impl eframe::App for App {
+impl vino_ui::eframe::App for App {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         vino_ui::input::faster_touchpad(raw);
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut vino_ui::eframe::Frame) {
         let ctx = &ui.ctx().clone();
         let focused = ctx.input(|input| input.focused);
         let regained_focus = focused && !self.focused;

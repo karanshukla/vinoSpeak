@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use eframe::egui;
+use vino_ui::eframe::egui;
 
 use super::App;
 use super::player::SPEEDS;

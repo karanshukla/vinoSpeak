@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use eframe::egui;
+use vino_ui::eframe::egui;
 use vino_ui::a11y;
 use vino_ui::widgets::{self, Button, Row, Tone};
 

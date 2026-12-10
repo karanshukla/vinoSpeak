@@ -3,7 +3,7 @@
 //! plays, how Save as… saves, Pronunciations, Translation, the Speech API and
 //! the voice model. The player keeps Translate, Voice, Speed and Save as….
 
-use eframe::egui;
+use vino_ui::eframe::egui;
 use vino_ui::a11y;
 use vino_ui::theme;
 use vino_ui::widgets::{self, Button, ChipKind, Row, Tone};

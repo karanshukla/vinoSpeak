@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use eframe::egui;
+use vino_ui::eframe::egui;
 
 use super::App;
 
