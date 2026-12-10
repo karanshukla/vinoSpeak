@@ -123,7 +123,7 @@ def _model() -> list[Result]:
             Result(
                 UNKNOWN,
                 "model",
-                f"not downloaded yet; the first run fetches ~160 MB into {model_dir}",
+                f"not downloaded yet (first run fetches into {model_dir})",
             )
         ]
     problems = verify(model_dir)

@@ -10,42 +10,18 @@
 [![CI](https://github.com/karanshukla/vinoSpeak/actions/workflows/ci.yml/badge.svg)](https://github.com/karanshukla/vinoSpeak/actions/workflows/ci.yml)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
-Local AI audio tooling on OpenVINO: Kokoro-82M INT8 text-to-speech on the Intel
-NPU, plus optional stem separation and note transcription (`vinospeak[music]`).
-Pass text, a file, or stdin to read aloud or save audio, or separate and
-transcribe music locally with OpenVINO telemetry disabled.
+Local text-to-speech on Intel NPU, GPU, or CPU using Kokoro-82M INT8 on OpenVINO,
+plus optional stem separation and note transcription (`vinospeak[music]`).
+OpenVINO telemetry is disabled.
 
-- **Text, files, and stdin:** Reads plain text, cleans up Markdown for
-  listening, and supports PDFs, Word documents, and slides via
-  [vinoSearch](https://github.com/karanshukla/vinoSearch)'s extracted text.
-- **vinoWhisper sessions:** Reads either the summary or the transcript of a
-  [vinoWhisper](https://github.com/karanshukla/vinoWhisper) `.vwsession` file.
-- **Low latency:** Starts speaking in about 1.5 s on the NPU regardless of text
-  length by playing the first sentence while synthesizing the rest.
-- **41 Kokoro voices:** Covers US/UK English, Spanish, French, Hindi, Italian,
-  and Brazilian Portuguese, with 0.5x–2.0x speed control and multi-voice
-  blending.
-- **Optional local translation:** Uses SmolLM3-3B (the same 1.7 GB opt-in model
-  used by vinoWhisper) to translate text into Spanish, French, Italian,
-  Portuguese, or English as it reads.
-- **SSML and custom pronunciations:** Supports a subset of SSML (pauses, voice
-  and speed changes, aliases) plus a TOML lexicon for custom word respellings.
-- **Speakers or audio files:** Plays through PipeWire, PulseAudio, or ALSA, or
-  writes WAV, FLAC, OGG, Opus, or MP3 files with timed SRT or WebVTT subtitles.
-- **Stem separation & note transcription (`vinospeak[music]`):** Splits songs
-  into 4 or 6 stems with HTDemucs (GPU, no PyTorch), transcribes polyphonic
-  notes with Basic Pitch (NPU backbone) or monophonic pitch with pYIN, plays
-  stems with live solo/mute mixing, slows clips, and verifies MIDI by ear.
-- **Flexible hardware:** Runs on Intel NPU, GPU, or CPU (CPU requires no extra
-  driver).
-- **Local OpenAI-compatible HTTP API:** `vinospeak --http` serves
-  `/v1/audio/speech` on localhost for Open WebUI, Home Assistant, or any OpenAI
-  TTS client.
-- **Desktop GUI and Python API:** Includes a
-  [desktop window](gui/) with **Read**, **Separate**, and **Transcribe** pages
-  integrated with vinoSearch, as well as a Python library API.
+- Reads plain text, stdin, Markdown, PDFs/DOCX/slides (via [vinoSearch](https://github.com/karanshukla/vinoSearch)), and [vinoWhisper](https://github.com/karanshukla/vinoWhisper) `.vwsession` files.
+- Streams the first sentence while synthesizing the rest, with voice blending, speed control, SSML, and a TOML pronunciation lexicon.
+- Plays through PipeWire, PulseAudio, or ALSA, or writes WAV, FLAC, OGG, Opus, or MP3 files with `.srt`/`.vtt` subtitles.
+- Optional local translation via SmolLM3-3B (shared with vinoWhisper) into Spanish, French, Italian, Portuguese, or English.
+- Optional music tools (`vinospeak[music]`): HTDemucs stem separation, Basic Pitch and pYIN transcription, live stem mixing, and MIDI verification.
+- Includes an OpenAI-compatible `/v1/audio/speech` HTTP server (`--http`), a [desktop window](gui/), and a Python API.
 
-<p align="center"><img src="docs/assets/gui.svg" width="800" alt="The vinoSpeak desktop window showing a search for &quot;how often is the lens cleaned&quot; finding lighthouse-log.pdf via vinoSearch, reading it aloud with status in the player bar, and then selecting the Harbour safety meeting vinoWhisper session to read its summary."></p>
+<p align="center"><img src="docs/assets/gui.svg" width="800" alt="The vinoSpeak desktop window showing a search via vinoSearch, reading it aloud in the player bar, and a vinoWhisper session."></p>
 
 ## Install
 
@@ -56,62 +32,60 @@ curl -fsSL https://github.com/karanshukla/vinoSpeak/releases/latest/download/ins
 vinospeak "Hello."
 ```
 
-Pass `-s -- --gui` after `bash` to install the desktop window as well. Use
-`vinospeak-upgrade` to update, or `vinospeak-upgrade --uninstall` to remove
-vinoSpeak along with the downloaded model.
+Pass `-s -- --gui` after `bash` to install the desktop window too. Run
+`vinospeak-upgrade` to update or `vinospeak-upgrade --uninstall` to remove
+vinoSpeak and its cached model.
 
-You can also install with [uv](https://docs.astral.sh/uv/) on Python 3.11–3.14:
+With [uv](https://docs.astral.sh/uv/) (Python 3.11–3.14):
 
 ```bash
 uv tool install --python 3.14 vinospeak
 ```
 
 See [docs/install.md](docs/install.md) for source builds, the desktop window,
-Fedora Atomic and NixOS notes, and audio player packages.
+distro notes, and audio players.
 
 ## Requirements
 
-| Requirement | Details |
-|---|---|
-| Linux | Python is managed by uv; `espeak-ng` and `libsndfile` are bundled in the wheels |
-| Audio player | `pw-play`, `paplay`, or `aplay` for speaker playback (not required when using `--output`) |
-| Intel NPU (optional) | Required for `--device NPU` along with the Intel NPU driver; `--device CPU` works without any accelerator driver |
-| Disk space | ~160 MB for the Kokoro model in `~/.cache/vinospeak/`; an additional 1.7 GB in `~/.local/share/vinowhisper/models/` if you enable translation (shared with vinoWhisper) |
+- Linux: `uv` manages Python, and the wheels bundle `espeak-ng` and `libsndfile`.
+- Audio player: `pw-play`, `paplay`, or `aplay` for speaker playback (not needed with `--output`).
+- Accelerator: `--device NPU` (default) requires the Intel NPU driver; `--device CPU` works with no extra driver.
+
+Models are cached in `~/.cache/vinospeak/` (and `~/.local/share/vinowhisper/models/` if you enable translation).
 
 ## Usage
 
 ```bash
 vinospeak "Hello from vinoSpeak."                  # play aloud
-vinospeak "Hello." --output hello.wav              # save a WAV (or .flac .ogg .opus .mp3)
+vinospeak "Hello." --output hello.wav              # save audio (.wav .flac .ogg .opus .mp3)
 vinospeak --file notes.md --output notes.mp3 --subtitles notes.srt
-vinospeak --file notes.md                          # read a file aloud
+vinospeak --file notes.md                          # read Markdown aloud
 vinospeak --file notes.md --print-text             # preview spoken text without loading the model
 some-command | vinospeak --file -                  # plain text from stdin
-vinospeak --file 2026-10-27-140512.vwsession       # read a vinoWhisper session summary
+vinospeak --file session.vwsession                 # read a vinoWhisper session summary
 vinospeak '<speak>Wait.<break time="1s"/><voice name="bm_george">Done.</voice></speak>'
-vinospeak "Hola." --voice ef_dora --speed 1.2 --device CPU    # Spanish (inferred from the voice)
-vinospeak --file notes.md --translate fr-fr                      # translate to French (requires --download-translation-model)
-vinospeak "Hello." --voice "af_heart(2)+bm_george(1)"            # blend two voices
+vinospeak "Hola." --voice ef_dora --speed 1.2 --device CPU
+vinospeak --file notes.md --translate fr-fr        # requires --download-translation-model
+vinospeak "Hello." --voice "af_heart(2)+bm_george(1)"
 ```
 
 | Option | Description |
 |---|---|
-| `--voice`, `--speed` | Kokoro voice (default `af_heart`) or a blend like `af_heart(2)+bm_george(1)`; speed from `0.5` to `2.0` |
-| `--list-voices` | List all available voices with language and accent |
+| `--voice`, `--speed` | Voice ID (default `af_heart`) or blend (`af_heart(2)+bm_george(1)`); speed `0.5`–`2.0` |
+| `--list-voices` | List voices with language and accent |
 | `--language` | Override the voice's default language |
-| `--output`, `--subtitles` | Save audio instead of playing (format chosen by file suffix); write sentence-timed `.srt` or `.vtt` subtitles |
-| `--device` | Inference device: `NPU` (default), `GPU`, or `CPU` |
-| `--audio-device` | Target sink from `pactl list short sinks`, or an ALSA device name |
-| `--kind` | Interpret `--file` as `plain`, `markdown`, or `document` |
-| `--translate`, `--download-translation-model` | Translate into `es`, `fr-fr`, `it`, `pt-br`, `en-us`, or `en-gb` before speaking; the translation model is only downloaded when requested |
-| `--lexicon` | Use a custom TOML pronunciation file instead of `~/.config/vinospeak/lexicon.toml` |
-| `--part` | Choose `summary` or `transcript` when reading a vinoWhisper session |
+| `--output`, `--subtitles` | Save audio (format from extension) and optional `.srt` / `.vtt` subtitles |
+| `--device` | `NPU` (default), `GPU`, or `CPU` |
+| `--audio-device` | PipeWire/PulseAudio sink name or ALSA device |
+| `--kind` | Override file detection (`plain`, `markdown`, or `document`) |
+| `--translate`, `--download-translation-model` | Translate locally (`es`, `fr-fr`, `it`, `pt-br`, `en-us`, `en-gb`) |
+| `--lexicon` | Custom TOML lexicon (default `~/.config/vinospeak/lexicon.toml`) |
+| `--part` | `summary` or `transcript` for a `.vwsession` file |
 | `--http [HOST:]PORT` | Serve OpenAI's `/v1/audio/speech` API (default `127.0.0.1:8880`) |
 | `--model-status`, `--delete-model` | Inspect or delete the cached Kokoro model |
 | `--model-dir` | Load an unverified local model directory |
 
-Run `vinospeak --help` for the full option list, or `vinospeak-doctor` to check
-your environment (`--json` for bug reports).
+Run `vinospeak --help` for all options, or `vinospeak-doctor` to check your setup (`--json` for bug reports).
 
 ### Python API
 
@@ -124,11 +98,9 @@ audio = synth.synthesize("Hello.")  # audio.samples (float32), audio.sample_rate
 
 ## Documentation
 
-| Document | Contents |
-|---|---|
-| [docs/install.md](docs/install.md) | Installation methods, desktop window setup, distro notes, and audio player packages |
-| [docs/usage.md](docs/usage.md) | File parsing, translation, SSML, lexicons, sessions, HTTP server, model management, doctor, and Python API |
-| [docs/architecture.md](docs/architecture.md) | Module layout, design rationale, and performance measurements |
-| [gui/README.md](gui/README.md) | Desktop window usage, controls, and headless testing |
-| [SECURITY.md](SECURITY.md) | Privacy model, HTTP server safeguards, and model hash verification |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, tests (`uv run poe check`, which requires no OpenVINO or NPU), and release process |
+- [docs/install.md](docs/install.md) — installation, desktop window, distro notes, and audio players
+- [docs/usage.md](docs/usage.md) — file formats, translation, SSML, lexicons, HTTP API, music tools, and Python API
+- [docs/architecture.md](docs/architecture.md) — module layout and design notes
+- [gui/README.md](gui/README.md) — desktop window controls, settings, and headless testing
+- [SECURITY.md](SECURITY.md) — privacy, HTTP server safeguards, and model verification
+- [CONTRIBUTING.md](CONTRIBUTING.md) — development setup, tests, and releases

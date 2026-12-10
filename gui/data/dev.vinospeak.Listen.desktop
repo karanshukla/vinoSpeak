@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=vinoSpeak
-GenericName=Local AI Audio Tooling
-Comment=Local AI audio tooling: read files aloud, separate stems, and transcribe notes
+GenericName=Speech and Audio
+Comment=Read files aloud, separate stems, and transcribe notes
 Exec=@EXEC@
 Icon=dev.vinospeak.Listen
 Terminal=false

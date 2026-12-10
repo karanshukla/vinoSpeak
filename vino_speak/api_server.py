@@ -19,7 +19,6 @@ import ipaddress
 import json
 import os
 import sys
-import time
 import urllib.parse
 from collections.abc import Callable, Iterator
 from http import HTTPStatus
@@ -343,14 +342,12 @@ def main(address: str, speaker: Callable[[], Speaks]) -> None:
     host, port = address_of(address)
     api_key = os.environ.get(API_KEY_VARIABLE) or None
     check_exposure(host, api_key)
-    started = time.monotonic()
     loaded = speaker()
     handler = make_handler(loaded, api_key, local_only=api_key is None)
     with ThreadingHTTPServer((host, port), handler) as server:
         shown = f"[{host}]" if ":" in host else host
         print(
-            f"vinoSpeak is serving OpenAI's speech API at http://{shown}:{server.server_port}/v1 "
-            f"(model loaded in {time.monotonic() - started:.1f} s). Ctrl+C stops it.",
+            f"vinoSpeak is serving at http://{shown}:{server.server_port}/v1 (Ctrl+C to stop).",
             file=sys.stderr,
             flush=True,
         )
