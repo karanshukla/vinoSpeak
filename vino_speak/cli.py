@@ -35,108 +35,97 @@ from .tts import (
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vinospeak",
-        description="Synthesize speech with Kokoro-82M INT8 on an OpenVINO device.",
-        epilog="Optional music subcommands (vinospeak[music]): separate, notes, pitch, check, slow, play. "
-        "Run 'vinospeak <subcommand> --help' for options. "
-        "To speak one of those words, put -- before it: vinospeak -- check.",
+        description="Local text-to-speech on OpenVINO.",
+        epilog="Music subcommands (vinospeak[music]): separate, notes, pitch, check, slow, play. "
+        "Run 'vinospeak <subcommand> --help' for options, or 'vinospeak -- check' to speak a subcommand word.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("text", nargs="?", help="Text to synthesize.")
     parser.add_argument(
         "--file",
         type=Path,
-        help="Read a text file aloud instead (use - for stdin). Markdown formatting and code "
-        "blocks are stripped.",
+        help="Read a text file or stdin (-). Strips Markdown and code blocks.",
     )
     parser.add_argument(
         "--kind",
         choices=readable.KINDS,
-        help="Override file type detection for --file. Use 'document' for text extracted from "
-        "PDFs, DOCX files, or slides (one heading, paragraph, or table cell per line).",
+        help="Override file detection ('document' reads one sentence per line).",
     )
     parser.add_argument(
         "--part",
         choices=session.PARTS,
-        help="Which part of a vinoWhisper session (.vwsession) to read "
-        "(default: the summary, if available).",
+        help="Part of a .vwsession file to read (default: summary).",
     )
     parser.add_argument(
         "--serve",
         action="store_true",
-        help="Keep the model loaded and read JSON requests from stdin (internal worker mode used "
-        "by the desktop app).",
+        help="Run as a JSON-lines worker on stdin/stdout (used by the GUI).",
     )
     parser.add_argument(
         "--http",
         metavar="[HOST:]PORT",
         nargs="?",
         const=str(api_server.DEFAULT_PORT),
-        help="Keep the model loaded and serve an OpenAI-compatible /v1/audio/speech API "
-        f"(default: 127.0.0.1:{api_server.DEFAULT_PORT}; binding to another host requires "
+        help="Serve OpenAI-compatible /v1/audio/speech API "
+        f"(default: 127.0.0.1:{api_server.DEFAULT_PORT}; non-loopback requires "
         f"{api_server.API_KEY_VARIABLE}).",
     )
     parser.add_argument(
         "--model-status",
         action="store_true",
-        help=f"Show the downloaded model and OpenVINO compiled cache in {model.cache_dir()} "
-        "along with disk usage.",
+        help=f"Show cached models and disk usage in {model.cache_dir()}.",
     )
     parser.add_argument(
         "--delete-model",
         action="store_true",
-        help="Delete the cached model and compiled cache (shared with vinoPop's read-aloud "
-        "feature); the next run re-downloads the model. Custom --model-dir paths are never deleted.",
+        help="Delete the cached Kokoro model and compile cache (shared with vinoPop). "
+        "Custom --model-dir paths are never deleted.",
     )
     parser.add_argument(
         "--lexicon",
         type=Path,
-        help='Use custom pronunciation respellings from a TOML file ([words] kubectl = "cube control") '
-        f"instead of {lexicon.default_path()}.",
+        help=f"TOML pronunciation file (default: {lexicon.default_path()}).",
     )
     parser.add_argument(
         "--print-text",
         action="store_true",
-        help="Print the text that would be spoken and exit without loading the model.",
+        help="Print spoken text and exit without loading the model.",
     )
     parser.add_argument(
         "--output",
         type=Path,
-        help="Save audio to a file instead of playing it (.wav, .flac, .ogg, .opus, or .mp3).",
+        help="Write audio to a file (.wav, .flac, .ogg, .opus, .mp3).",
     )
     parser.add_argument(
         "--subtitles",
         type=Path,
-        help="With --output, also write sentence-timed subtitles (.srt or .vtt).",
+        help="Write timed subtitles (.srt or .vtt) with --output.",
     )
     parser.add_argument(
         "--audio-device",
-        help="Audio output device: a PipeWire or PulseAudio sink name "
-        "(from 'pactl list short sinks') or an ALSA device.",
+        help="Output sink name (PipeWire/PulseAudio) or ALSA device.",
     )
     parser.add_argument(
         "--voice",
-        help=f"Kokoro voice (default: {DEFAULT_VOICE}, or the target language's default with "
-        "--translate; see --list-voices), or a weighted blend of up to "
-        f"{voices.MAX_BLEND} voices such as af_heart(2)+bm_george(1).",
+        help=f"Voice ID or blend (e.g. af_heart(2)+bm_george(1); default: {DEFAULT_VOICE}).",
     )
     parser.add_argument(
         "--translate",
         metavar="LANGUAGE",
         choices=translate.TARGETS,
-        help=f"Translate text into this language locally with {translate.LABEL} before speaking "
-        f"({', '.join(translate.TARGETS)}). Requires a one-time --download-translation-model.",
+        help=f"Translate locally before speaking ({', '.join(translate.TARGETS)}). "
+        "Requires --download-translation-model.",
     )
     parser.add_argument(
         "--download-translation-model",
         action="store_true",
-        help=f"Download the translation model ({translate.LABEL}, ~1.7 GB) "
-        f"into {translate.native_model_dir()} (shared with vinoWhisper).",
+        help=f"Download the translation model into {translate.native_model_dir()} "
+        "(shared with vinoWhisper).",
     )
     parser.add_argument(
         "--delete-translation-model",
         action="store_true",
-        help="Delete the translation model and its compiled cache "
-        "(preserves any copy used by vinoWhisper).",
+        help="Delete the translation model cache (keeps copies used by vinoWhisper).",
     )
     parser.add_argument(
         "--list-voices", action="store_true", help="List available voices and their languages."
@@ -144,19 +133,20 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--language",
         choices=LANGUAGES,
-        help="Override the spoken language (default: inferred from the voice, e.g. Spanish for ef_dora).",
+        help="Override spoken language (default: inferred from voice).",
     )
-    parser.add_argument("--speed", type=float, default=1.0)
+    parser.add_argument(
+        "--speed", type=float, default=1.0, help="Speaking speed from 0.5 to 2.0 (default: 1.0)."
+    )
     parser.add_argument(
         "--device",
         default=DEFAULT_DEVICE,
-        help=f"OpenVINO inference device (default: {DEFAULT_DEVICE}; e.g. CPU or GPU).",
+        help=f"OpenVINO device (default: {DEFAULT_DEVICE}; e.g. CPU or GPU).",
     )
     parser.add_argument(
         "--model-dir",
         type=Path,
-        help=f"Use a local model directory as-is without hash verification "
-        f"(default: {default_model_dir()}).",
+        help=f"Use a local model directory without hash verification (default: {default_model_dir()}).",
     )
     return parser
 
@@ -172,7 +162,7 @@ def size(byte_count: int) -> str:
 def model_status() -> None:
     found = model.cached()
     if not found:
-        print(f"No model downloaded; the first run fetches ~160 MB into {model.cache_dir()}")
+        print(f"No model downloaded; first run downloads into {model.cache_dir()}")
         return
     for directory, used in found.items():
         print(f"{size(used):>8}  {directory}")

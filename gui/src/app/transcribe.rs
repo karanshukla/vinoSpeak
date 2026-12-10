@@ -224,7 +224,7 @@ impl App {
             widgets::group_label(ui, "Audio");
             widgets::group_help(
                 ui,
-                "Detect notes with Basic Pitch (NPU backbone) or monophonic pitch with pYIN.",
+                "Detect polyphonic notes (Basic Pitch) or monophonic pitch (pYIN).",
             );
             widgets::group(ui, |ui| {
                 let (file_title, file_help) = match &self.transcribe.file {
@@ -260,7 +260,7 @@ impl App {
                     });
 
                 Row::new("Region (optional)")
-                    .help("Seconds or m:ss; pick a riff or chorus to transcribe.")
+                    .help("Seconds or m:ss; leave blank for the whole file.")
                     .show(ui, |ui, _| {
                         ui.add_enabled_ui(!self.transcribe.running, |ui| {
                             ui.horizontal(|ui| {

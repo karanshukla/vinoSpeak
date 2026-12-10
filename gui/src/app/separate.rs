@@ -132,7 +132,7 @@ impl App {
             widgets::group_label(ui, "Audio");
             widgets::group_help(
                 ui,
-                "Split a song or clip into stems with HTDemucs on OpenVINO (4-stem NPU split, 6-stem GPU).",
+                "Split audio into stems with HTDemucs on OpenVINO.",
             );
             widgets::group(ui, |ui| {
                 let (file_title, file_help) = match &self.separate.file {
@@ -226,7 +226,7 @@ impl App {
                 widgets::group_label(ui, "Stems");
                 widgets::group_help(
                     ui,
-                    "Solo, mute, or dial each stem's level in real time, export a stem or the current mix, or send a stem to Transcribe.",
+                    "Mix, export, or send stems to Transcribe.",
                 );
                 widgets::group(ui, |ui| {
                     let duration = self.separate.duration;

@@ -27,14 +27,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     sep = subparsers.add_parser(
         "separate",
-        help="Separate an audio file into 4 or 6 stems with HTDemucs on OpenVINO.",
+        help="Separate an audio file into stems with HTDemucs on OpenVINO.",
     )
     sep.add_argument("input", type=Path, help="Input audio file.")
     sep.add_argument(
         "-o",
         "--output-dir",
         type=Path,
-        help="Directory to write stem files into (default: <input>_stems).",
+        help="Output directory (default: <input>_stems).",
     )
     sep.add_argument(
         "--model",
@@ -44,7 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sep.add_argument(
         "--stems",
-        help="Comma-separated subset of stems to save (e.g. vocals,guitar).",
+        help="Comma-separated stems to save (e.g. vocals,guitar).",
     )
     sep.add_argument(
         "--format",
@@ -54,10 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sep.add_argument(
         "--device",
-        help=(
-            "OpenVINO device (default: NPU for htdemucs, which runs its transformer on the GPU; "
-            "GPU for htdemucs_6s, which has no NPU split)."
-        ),
+        help="OpenVINO device (default: NPU for htdemucs, GPU for htdemucs_6s).",
     )
     sep.add_argument("--model-dir", type=Path, help="Local directory with HTDemucs OpenVINO IRs.")
     sep.add_argument(
@@ -71,14 +68,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     nt = subparsers.add_parser(
         "notes",
-        help="Transcribe polyphonic notes with Basic Pitch (CPU front end + NPU backbone).",
+        help="Transcribe polyphonic notes with Basic Pitch.",
     )
     nt.add_argument("input", type=Path, help="Input audio file.")
     nt.add_argument("-o", "--output", type=Path, help="Write detected notes to a MIDI file (.mid).")
     nt.add_argument(
         "--device",
         default=notes.DEFAULT_DEVICE,
-        help=f"OpenVINO device for the backbone (default: {notes.DEFAULT_DEVICE}; front end always runs on CPU).",
+        help=f"OpenVINO device (default: {notes.DEFAULT_DEVICE}).",
     )
     nt.add_argument("--model-dir", type=Path, help="Local directory with Basic Pitch OpenVINO IRs.")
     nt.add_argument(
@@ -97,7 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--min-note-length",
         type=float,
         default=notes.DEFAULT_MIN_NOTE_LENGTH_MS,
-        help=f"Minimum note length in milliseconds (default: {notes.DEFAULT_MIN_NOTE_LENGTH_MS}).",
+        help=f"Minimum note length in ms (default: {notes.DEFAULT_MIN_NOTE_LENGTH_MS}).",
     )
     nt.add_argument("--min-freq", help="Minimum frequency in Hz or note name (e.g. E2).")
     nt.add_argument("--max-freq", help="Maximum frequency in Hz or note name (e.g. E6).")
@@ -106,7 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     pt = subparsers.add_parser(
         "pitch",
-        help="Track monophonic pitch (e.g. a vocal stem) with librosa pYIN on CPU.",
+        help="Track monophonic pitch with pYIN.",
     )
     pt.add_argument("input", type=Path, help="Input audio file.")
     pt.add_argument("-o", "--output", type=Path, help="Write detected notes to a MIDI file (.mid).")
@@ -123,7 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     ck = subparsers.add_parser(
         "check",
-        help="Render original, synthesized MIDI, then both together to verify by ear.",
+        help="Render original, MIDI, and mixed audio to verify by ear.",
     )
     ck.add_argument("audio", type=Path, help="Original audio file.")
     ck.add_argument("midi", type=Path, help="Transcribed MIDI file (.mid).")
@@ -168,7 +165,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     pl = subparsers.add_parser(
         "play",
-        help="Play and mix one or more audio files or separated stems.",
+        help="Play and mix audio files or stems.",
     )
     pl.add_argument(
         "inputs",
@@ -177,18 +174,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pl.add_argument(
         "--audio-device",
-        help="Audio output device: PipeWire/PulseAudio sink name or ALSA device.",
+        help="Output sink name (PipeWire/PulseAudio) or ALSA device.",
     )
     pl.add_argument(
         "--volume",
         type=float,
         default=1.0,
-        help="Initial playback volume between 0.0 and 1.0 (default: 1.0).",
+        help="Initial playback volume from 0.0 to 1.0 (default: 1.0).",
     )
     pl.add_argument(
         "--serve",
         action="store_true",
-        help="Accept JSON-line play/pause/seek/gains/export commands on stdin (used by the GUI).",
+        help="Run as a JSON-lines player on stdin/stdout (used by the GUI).",
     )
     _add_region_args(pl)
 
