@@ -130,10 +130,7 @@ impl App {
             }
 
             widgets::group_label(ui, "Audio");
-            widgets::group_help(
-                ui,
-                "Split audio into stems with HTDemucs on OpenVINO.",
-            );
+            widgets::group_help(ui, "Split audio into stems with HTDemucs on OpenVINO.");
             widgets::group(ui, |ui| {
                 let (file_title, file_help) = match &self.separate.file {
                     Some(path) => (file_label(path), path.display().to_string()),
@@ -224,10 +221,7 @@ impl App {
             if let Some(result) = &mut self.separate.result {
                 ui.add_space(16.0);
                 widgets::group_label(ui, "Stems");
-                widgets::group_help(
-                    ui,
-                    "Mix, export, or send stems to Transcribe.",
-                );
+                widgets::group_help(ui, "Mix, export, or send stems to Transcribe.");
                 widgets::group(ui, |ui| {
                     let duration = self.separate.duration;
                     let position = self.separate.position;
