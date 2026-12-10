@@ -53,7 +53,7 @@ impl Capture {
 fn screenshot_then_close(ctx: &egui::Context, out: PathBuf) {
     let done = ctx.clone();
     let save = egui::ScreenshotCallback::new(move |image| {
-        let [w, h] = image.size;
+        let [w, h] = image.size();
         let saved = image::RgbaImage::from_raw(w as u32, h as u32, image.as_raw().to_vec())
             .map(|img| img.save(&out));
         match saved {

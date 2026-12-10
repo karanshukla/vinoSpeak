@@ -46,8 +46,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
-use vino_ui::eframe::egui::{self, Margin};
 use vino_ui::a11y;
+use vino_ui::eframe::egui::{self, Margin};
 use vino_ui::theme;
 use vino_ui::widgets;
 
