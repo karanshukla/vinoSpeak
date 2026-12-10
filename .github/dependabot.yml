@@ -18,12 +18,6 @@ updates:
         patterns: ["vino-user-interface"]
       cargo:
         patterns: ["*"]
-    # eframe follows vino-user-interface's egui; bump them together by hand.
-    ignore:
-      - dependency-name: eframe
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: egui_kittest
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   # Dev tooling only, none of it ships to users. Runtime dependencies are bumped
   # by hand: an OpenVINO-side version change can break the NPU path, which no CI

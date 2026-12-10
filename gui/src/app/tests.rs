@@ -12,9 +12,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
-use eframe::egui::{self, accesskit::Role};
-use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use vino_ui::eframe::egui::{self, accesskit::Role};
+use vino_ui::egui_kittest::Harness;
+use vino_ui::egui_kittest::kittest::{NodeT, Queryable};
 
 use super::App;
 use crate::outputs::Output;

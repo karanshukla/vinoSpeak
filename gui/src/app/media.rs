@@ -4,7 +4,7 @@
 use std::sync::mpsc;
 use std::time::Duration;
 
-use eframe::egui;
+use vino_ui::eframe::egui;
 
 use super::{App, Page};
 use crate::mpris::{Command, Media, Playing, Status};

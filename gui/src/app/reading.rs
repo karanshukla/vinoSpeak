@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use eframe::egui;
+use vino_ui::eframe::egui;
 
 use super::App;
 use crate::speech::{self, Event, Reading, Translated, Worker};

@@ -6,8 +6,8 @@
 //!
 //! Also the search row, which the sidebar and the Files tab share.
 
-use eframe::egui::{self, Margin, RichText};
 use vino_ui::a11y;
+use vino_ui::eframe::egui::{self, Margin, RichText};
 use vino_ui::icons::Icon;
 use vino_ui::theme;
 use vino_ui::widgets;

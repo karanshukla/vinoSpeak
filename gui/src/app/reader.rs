@@ -1,8 +1,8 @@
 //! The chosen file on the right: its name and path, the player, a session's
 //! Summary / Transcript toggle, and the text as vinospeak will say it.
 
-use eframe::egui::{self, Margin, RichText, Stroke};
 use vino_ui::a11y;
+use vino_ui::eframe::egui::{self, Margin, RichText, Stroke};
 use vino_ui::theme;
 use vino_ui::widgets::{self, Tone};
 

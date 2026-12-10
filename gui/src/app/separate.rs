@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 
-use eframe::egui;
 use vino_ui::a11y;
+use vino_ui::eframe::egui;
 use vino_ui::icons::Icon;
 use vino_ui::widgets::{self, Button, Row, Tone};
 
