@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vinospeak"
-version = "1.2.1"
+version = "1.3.0"
 description = "Local AI audio tooling on OpenVINO: text-to-speech, stem separation, and transcription"
 readme = "README.md"
 license = "MIT"
@@ -84,7 +84,7 @@ dev = [
 # ── bump-my-version ───────────────────────────────────────────────────────────
 
 [tool.bumpversion]
-current_version = "1.2.1"
+current_version = "1.3.0"
 commit = true
 tag = true
 tag_name = "v{new_version}"
