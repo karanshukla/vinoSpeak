@@ -37,8 +37,8 @@ when all four rungs fail.
 5. **Only then, prose.** Hidden constraints, upstream bugs, protocol
    requirements, incident history that still constrains the code. State the
    constraint, not its biography: "KWin can stall a hidden window with
-   vsync" is enough without the story of how we found out. Measured claims
-   carry a date. The longer why goes in [architecture.md](architecture.md).
+   vsync" is enough without the story of how we found out. Longer design notes
+   go in [architecture.md](architecture.md).
 
 ## Linking the test from the code
 
