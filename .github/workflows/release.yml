@@ -127,7 +127,7 @@ jobs:
             echo '## Install'
             echo
             echo '```'
-            echo "UV_PYTHON_PREFERENCE=only-managed uv tool install --python 3.14 vinospeak==${VERSION}"
+            echo "UV_PYTHON_PREFERENCE=only-managed uv tool install vinospeak==${VERSION}"
             echo '```'
           } >> RELEASE_NOTES.md
 
