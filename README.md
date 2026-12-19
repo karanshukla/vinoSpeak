@@ -36,10 +36,10 @@ Pass `-s -- --gui` after `bash` to install the desktop window too. Run
 `vinospeak-upgrade` to update or `vinospeak-upgrade --uninstall` to remove
 vinoSpeak and its cached model.
 
-With [uv](https://docs.astral.sh/uv/) (Python 3.11–3.14):
+With [uv](https://docs.astral.sh/uv/) (Python 3.11 or newer):
 
 ```bash
-uv tool install --python 3.14 vinospeak
+uv tool install vinospeak
 ```
 
 See [docs/install.md](docs/install.md) for source builds, the desktop window,

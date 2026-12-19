@@ -154,7 +154,7 @@ while the window is open.
 
 ## Music
 
-Install `vinospeak[music]` (`uv tool install --python 3.14 'vinospeak[music]'`)
+Install `vinospeak[music]` (`uv tool install 'vinospeak[music]'`)
 for six subcommands (no PyTorch or TensorFlow required):
 
 ```bash

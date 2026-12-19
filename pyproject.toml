@@ -22,11 +22,11 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Multimedia :: Sound/Audio :: Speech",
     "Typing :: Typed",
 ]
-# openvino 2026.4.1 has no cp315 wheels; without the cap uv picks 3.15 and fails
-requires-python = ">=3.11,<3.15"
+requires-python = ">=3.11"
 # OpenVINO is pinned to the exact release the other vino apps use (vinoPop's
 # requirements-ai.txt, vinoWhisper's uv.lock): two programs on one NPU must not
 # run different OpenVINO releases. Bump it in step with them; `ovfetch detect`

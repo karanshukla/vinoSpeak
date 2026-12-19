@@ -18,10 +18,10 @@ via [uv](https://docs.astral.sh/uv/).
 
 ## With uv
 
-Requires Python 3.11–3.14 (OpenVINO does not yet ship Python 3.15 wheels):
+Requires Python 3.11 or newer:
 
 ```bash
-uv tool install --python 3.14 vinospeak
+uv tool install vinospeak
 ```
 
 `vinospeak --version` prints the release version for PyPI or installer
