@@ -47,12 +47,22 @@ if [ "$1" = "--delete-model" ]; then
     exit 0
 fi
 if [ "$1" = "separate" ]; then
+    printf '%s\n' "$*" >> "$dir/separate-args"
     echo '{"event": "progress", "done": 1, "total": 2}' >&2
     echo '{"event": "progress", "done": 2, "total": 2}' >&2
     mkdir -p "$dir/stems"
-    : > "$dir/stems/drums.wav"
-    : > "$dir/stems/vocals.wav"
-    printf '{"model":"htdemucs","output_dir":"%s/stems","stems":{"drums":"%s/stems/drums.wav","vocals":"%s/stems/vocals.wav"}}\n' "$dir" "$dir" "$dir"
+    case "$*" in
+    *mel_roformer*)
+        : > "$dir/stems/vocals.wav"
+        : > "$dir/stems/instrumental.wav"
+        printf '{"model":"mel_roformer","output_dir":"%s/stems","stems":{"vocals":"%s/stems/vocals.wav","instrumental":"%s/stems/instrumental.wav"}}\n' "$dir" "$dir" "$dir"
+        ;;
+    *)
+        : > "$dir/stems/drums.wav"
+        : > "$dir/stems/vocals.wav"
+        printf '{"model":"htdemucs","output_dir":"%s/stems","stems":{"drums":"%s/stems/drums.wav","vocals":"%s/stems/vocals.wav"}}\n' "$dir" "$dir" "$dir"
+        ;;
+    esac
     exit 0
 fi
 if [ "$1" = "notes" ] || [ "$1" = "pitch" ]; then
@@ -1880,6 +1890,36 @@ fn read_aloud_and_save_are_disabled_while_the_model_is_deleting() {
             .accesskit_node()
             .is_disabled()
     );
+}
+
+#[test]
+fn the_vocals_page_keeps_its_own_stems() {
+    let scratch = Scratch::new();
+    let mut h = window_sized(&scratch, FakeIndex::default(), 1000.0);
+    h.get_by_role_and_label(Role::Tab, "Vocals").click();
+    wait_for(&mut h, "Separate vocals");
+    assert!(!shows(&h, "6 stems"));
+
+    let song = scratch.file("song.mp3", "").path;
+    h.state_mut().set_separate_file(song);
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Separate vocals")
+        .click();
+    wait_for(&mut h, "Instrumental");
+    assert!(
+        scratch
+            .read("separate-args")
+            .contains("--model mel_roformer")
+    );
+
+    h.get_by_role_and_label(Role::Tab, "Separate").click();
+    wait_for(&mut h, "Separate stems");
+    assert!(!shows(&h, "Instrumental"));
+    assert!(h.state().separate.result.is_none());
+    assert!(h.state().other_separate.result.is_some());
+
+    h.get_by_role_and_label(Role::Tab, "Vocals").click();
+    wait_for(&mut h, "Instrumental");
 }
 
 #[test]

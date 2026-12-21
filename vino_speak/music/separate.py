@@ -4,6 +4,7 @@ STFT, iSTFT and complex-as-channels (CaC) packing stay in NumPy (`stft.py`) so
 OpenVINO only runs the real-valued network. htdemucs defaults to the NPU as
 three pieces: encoder and decoder on the NPU, the cross-transformer (which
 doesn't compile for it) on the GPU. htdemucs_6s has no split and defaults to the GPU.
+`mel_roformer` (vocals and instrumental only) is in `roformer.py`.
 """
 
 from __future__ import annotations
@@ -12,10 +13,11 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..model import compile_properties
+from . import roformer
 from .audio import load_audio, save_audio
 from .models import (
     HTDEMUCS_PINS,
+    compile_config,
     ensure_music_model,
     find_ir,
     open_core,
@@ -33,10 +35,12 @@ DEFAULT_OVERLAP = 0.25
 STEMS_4 = ("drums", "bass", "other", "vocals")
 STEMS_6 = ("drums", "bass", "other", "vocals", "guitar", "piano")
 
-MODELS: dict[str, tuple[str, ...]] = {
+HTDEMUCS_MODELS: dict[str, tuple[str, ...]] = {
     "htdemucs": STEMS_4,
     "htdemucs_6s": STEMS_6,
 }
+ROFORMER = "mel_roformer"
+MODELS: dict[str, tuple[str, ...]] = {**HTDEMUCS_MODELS, ROFORMER: roformer.STEMS}
 SPLIT_MODELS = frozenset({"htdemucs"})
 SPLIT_PIECES = ("split/enc.xml", "split/mid.xml", "split/dec.xml")
 
@@ -75,16 +79,9 @@ def _triangular_weight(length: int, power: float = 1.0) -> np.ndarray:
     return np.asarray(weight, dtype=np.float32)
 
 
-def _compile_config(device: str) -> dict[str, str]:
-    """GPU defaults to fp16, which wrecks HTDemucs's output (pinned by
-    `test_music_engines.py::test_separator_compiles_gpu_in_f32`)."""
-    precision = {"INFERENCE_PRECISION_HINT": "f32"} if device.upper().startswith("GPU") else {}
-    return {**precision, **compile_properties(device)}
-
-
 def default_device(model_name: str) -> str:
-    """NPU where the model has an encoder/transformer/decoder split, GPU otherwise."""
-    return "NPU" if model_name in SPLIT_MODELS else "GPU"
+    """NPU where the whole model compiles for it or has a split, GPU otherwise."""
+    return "NPU" if model_name in SPLIT_MODELS or model_name == ROFORMER else "GPU"
 
 
 def _transformer_device(core: Any) -> str:
@@ -136,9 +133,11 @@ class Separator:
         model_dir: Path | None = None,
         segment_s: float = DEFAULT_SEGMENT_S,
     ) -> None:
-        if model_name not in MODELS:
-            known = ", ".join(MODELS)
-            raise ValueError(f"Unknown separation model {model_name!r}; choose from {known}.")
+        if model_name not in HTDEMUCS_MODELS:
+            known = ", ".join(HTDEMUCS_MODELS)
+            raise ValueError(
+                f"Unknown separation model {model_name!r} for HTDemucs; choose from {known}."
+            )
         device = device or default_device(model_name)
         on_npu = device.upper() == "NPU"
         if on_npu and model_name not in SPLIT_MODELS:
@@ -153,14 +152,14 @@ class Separator:
         if on_npu:
             transformer_device = _transformer_device(core)
             encoder, transformer, decoder = (
-                core.compile_model(str(resolved_dir / piece), dev, _compile_config(dev))
+                core.compile_model(str(resolved_dir / piece), dev, compile_config(dev))
                 for piece, dev in zip(SPLIT_PIECES, ("NPU", transformer_device, "NPU"), strict=True)
             )
             self._forward = _split_graph(encoder, transformer, decoder)
             shaped = encoder
         else:
             ir_path = find_ir(resolved_dir, _ir_candidates(model_name))
-            shaped = core.compile_model(str(ir_path), device, _compile_config(device))
+            shaped = core.compile_model(str(ir_path), device, compile_config(device))
             self._forward = _whole_graph(shaped)
         fallback_samples = round(segment_s * SAMPLE_RATE)
         self.segment_samples = _static_segment_samples(shaped, fallback_samples)
@@ -251,14 +250,18 @@ def separate_file(
     audio_format: str = ".wav",
     device: str | None = None,
     model_dir: Path | None = None,
-    overlap: float = DEFAULT_OVERLAP,
+    overlap: float | None = None,
     start: float | None = None,
     end: float | None = None,
     on_progress: Progress | None = None,
 ) -> dict[str, Path]:
     """Separate `input_path` into stem audio files inside `output_dir`."""
     suffix = audio_format if audio_format.startswith(".") else f".{audio_format}"
-    available_stems = MODELS.get(model_name, ())
+    if model_name not in MODELS:
+        raise ValueError(
+            f"Unknown separation model {model_name!r}; choose from {', '.join(MODELS)}."
+        )
+    available_stems = MODELS[model_name]
     if stems is not None:
         unknown = [s for s in stems if s not in available_stems]
         if unknown:
@@ -267,12 +270,13 @@ def separate_file(
                 f"available: {', '.join(available_stems)}."
             )
     mix, _ = load_audio(input_path, target_sr=SAMPLE_RATE, stereo=True, start=start, end=end)
-    separator = Separator(
-        model_name,
-        device=device,
-        model_dir=model_dir,
-    )
-    separated = separator.separate_array(mix, overlap=overlap, on_progress=on_progress)
+    tuning = {} if overlap is None else {"overlap": overlap}
+    separator: Separator | roformer.VocalSeparator
+    if model_name == ROFORMER:
+        separator = roformer.VocalSeparator(device=device, model_dir=model_dir)
+    else:
+        separator = Separator(model_name, device=device, model_dir=model_dir)
+    separated = separator.separate_array(mix, on_progress=on_progress, **tuning)
     wanted = set(stems) if stems is not None else set(separated)
     written: dict[str, Path] = {}
     for name, audio in separated.items():

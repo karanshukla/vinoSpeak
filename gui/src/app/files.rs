@@ -255,8 +255,13 @@ impl App {
             if self.page == super::Page::Transcribe && crate::open::is_audio_file(&path) {
                 self.set_transcribe_file(path);
                 self.listing = false;
-            } else if self.page == super::Page::Separate || crate::open::is_audio_file(&path) {
-                self.set_separate_file(path);
+            } else if let Some(kind) = super::separate::Kind::for_page(self.page) {
+                self.with_separate(kind, |app| app.set_separate_file(path));
+                self.listing = false;
+            } else if crate::open::is_audio_file(&path) {
+                self.with_separate(super::separate::Kind::Stems, |app| {
+                    app.set_separate_file(path)
+                });
                 self.page = super::Page::Separate;
                 self.listing = false;
             } else {

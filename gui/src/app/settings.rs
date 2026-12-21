@@ -204,7 +204,8 @@ impl App {
         let mut delete = false;
         let mut delete_music = false;
         let music_bytes = self.model.music_bytes.unwrap_or(0);
-        let music_busy = self.separate.running || self.transcribe.running;
+        let music_busy =
+            self.separate.running || self.other_separate.running || self.transcribe.running;
         let music_help = self.model.music_help(music_bytes, music_busy);
         let mut music_row = Row::new("Music models").help(&music_help);
         if self.model.music_confirm {

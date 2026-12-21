@@ -7,11 +7,14 @@ from pathlib import Path
 from typing import Any
 
 from .. import model, ovfetch
+from ..model import compile_properties
 
 BASIC_PITCH_REPO_ID = "arankays/basic-pitch-npu-ov"
 HTDEMUCS_REPO_ID = "arankays/htdemucs-ov"
 BASIC_PITCH_PINS = Path(__file__).resolve().parent / "basic_pitch_pins.json"
 HTDEMUCS_PINS = Path(__file__).resolve().parent / "htdemucs_pins.json"
+MELROFORMER_REPO_ID = "arankays/melroformer-vocals-ov"
+MELROFORMER_PINS = Path(__file__).resolve().parent / "melroformer_pins.json"
 
 
 def music_cache_dir() -> Path:
@@ -61,6 +64,13 @@ def find_ir(directory: Path, candidates: Sequence[str]) -> Path:
         return xmls[0]
     wanted = ", ".join(candidates)
     raise FileNotFoundError(f"Could not find any of ({wanted}) in {directory}.")
+
+
+def compile_config(device: str) -> dict[str, str]:
+    """GPU defaults to fp16, which wrecks HTDemucs's output (pinned by
+    `test_music_engines.py::test_separator_compiles_gpu_in_f32`)."""
+    precision = {"INFERENCE_PRECISION_HINT": "f32"} if device.upper().startswith("GPU") else {}
+    return {**precision, **compile_properties(device)}
 
 
 def open_core(device: str) -> Any:

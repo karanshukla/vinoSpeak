@@ -18,7 +18,7 @@ OpenVINO telemetry is disabled.
 - Streams the first sentence while synthesizing the rest, with voice blending, speed control, SSML, and a TOML pronunciation lexicon.
 - Plays through PipeWire, PulseAudio, or ALSA, or writes WAV, FLAC, OGG, Opus, or MP3 files with `.srt`/`.vtt` subtitles.
 - Optional local translation via SmolLM3-3B (shared with vinoWhisper) into Spanish, French, Italian, Portuguese, or English.
-- Optional music tools (`vinospeak[music]`): HTDemucs stem separation, Basic Pitch and pYIN transcription, live stem mixing, and MIDI verification.
+- Optional music tools (`vinospeak[music]`): HTDemucs stem separation, Mel-Band RoFormer vocal separation on the NPU, Basic Pitch and pYIN transcription, live stem mixing, and MIDI verification.
 - Includes an OpenAI-compatible `/v1/audio/speech` HTTP server (`--http`), a [desktop window](gui/), and a Python API.
 
 <p align="center"><img src="docs/assets/gui.svg" width="800" alt="The vinoSpeak desktop window showing a search via vinoSearch, reading it aloud in the player bar, and a vinoWhisper session."></p>

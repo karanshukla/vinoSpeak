@@ -1,6 +1,7 @@
-//! The Separate page: split an audio file into 4 or 6 stems with HTDemucs on
-//! OpenVINO, audition them with per-stem Solo / Mute via `vinospeak play --serve`,
-//! export individual stems or the current mix, or send a stem to Transcribe.
+//! The Separate and Vocals pages: split an audio file into 4 or 6 stems with
+//! HTDemucs, or into vocals and instrumental with Mel-Band RoFormer, audition
+//! them with per-stem Solo / Mute via `vinospeak play --serve`, export
+//! individual stems or the current mix, or send a stem to Transcribe.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,11 +20,70 @@ use crate::music::{
 use crate::open;
 
 pub(super) const TITLE: &str = "Separate";
+pub(super) const VOCALS_TITLE: &str = "Vocals";
+
+/// Which page a `SeparateState` belongs to. `App::separate` holds the shown
+/// page's state and `App::other_separate` the other's (pinned by
+/// `app::tests::the_vocals_page_keeps_its_own_stems`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    Stems,
+    Vocals,
+}
+
+impl Kind {
+    pub(super) fn for_page(page: Page) -> Option<Self> {
+        match page {
+            Page::Separate => Some(Kind::Stems),
+            Page::Vocals => Some(Kind::Vocals),
+            _ => None,
+        }
+    }
+
+    pub(super) fn page(self) -> Page {
+        match self {
+            Kind::Stems => Page::Separate,
+            Kind::Vocals => Page::Vocals,
+        }
+    }
+
+    pub(super) fn title(self) -> &'static str {
+        match self {
+            Kind::Stems => TITLE,
+            Kind::Vocals => VOCALS_TITLE,
+        }
+    }
+
+    fn help(self) -> &'static str {
+        match self {
+            Kind::Stems => "Split audio into stems with HTDemucs on OpenVINO.",
+            Kind::Vocals => {
+                "Split vocals from everything else with Mel-Band RoFormer on the NPU. \
+                 Keeps screamed or distorted vocals apart from the guitars."
+            }
+        }
+    }
+
+    fn run_label(self) -> &'static str {
+        match self {
+            Kind::Stems => "Separate stems",
+            Kind::Vocals => "Separate vocals",
+        }
+    }
+
+    fn loading(self) -> &'static str {
+        match self {
+            Kind::Stems => "Loading HTDemucs and separating…",
+            Kind::Vocals => "Loading Mel-Band RoFormer and separating…",
+        }
+    }
+}
 
 const MODELS: [(StemModel, &str); 2] = [(StemModel::Four, "4 stems"), (StemModel::Six, "6 stems")];
 const TIME_WIDTH: f32 = 88.0;
 
 pub(super) struct SeparateState {
+    pub(super) kind: Kind,
     pub(super) file: Option<PathBuf>,
     pub(super) model: StemModel,
     pub(super) start_text: String,
@@ -44,11 +104,15 @@ pub(super) struct SeparateState {
     pub(super) error: Option<String>,
 }
 
-impl Default for SeparateState {
-    fn default() -> Self {
+impl SeparateState {
+    pub(super) fn new(kind: Kind) -> Self {
         Self {
+            kind,
             file: None,
-            model: StemModel::Four,
+            model: match kind {
+                Kind::Stems => StemModel::Four,
+                Kind::Vocals => StemModel::Vocals,
+            },
             start_text: String::new(),
             end_text: String::new(),
             generation: 0,
@@ -85,11 +149,35 @@ fn stem_output_dir(input: &Path, model: StemModel) -> PathBuf {
     let suffix = match model {
         StemModel::Four => "stems",
         StemModel::Six => "stems_6s",
+        StemModel::Vocals => "vocals",
     };
     input.with_file_name(format!("{stem}_{suffix}"))
 }
 
 impl App {
+    /// Put `kind`'s state in `self.separate` for its page, pausing the page it hides.
+    pub(super) fn show_separate(&mut self, kind: Kind) {
+        if self.separate.kind != kind {
+            if self.separate.playing {
+                self.toggle_separate_playback();
+            }
+            std::mem::swap(&mut self.separate, &mut self.other_separate);
+        }
+    }
+
+    /// Run `f` with `kind`'s state in `self.separate`, then put the shown page's back.
+    pub(super) fn with_separate<R>(&mut self, kind: Kind, f: impl FnOnce(&mut Self) -> R) -> R {
+        let swap = self.separate.kind != kind;
+        if swap {
+            std::mem::swap(&mut self.separate, &mut self.other_separate);
+        }
+        let out = f(self);
+        if swap {
+            std::mem::swap(&mut self.separate, &mut self.other_separate);
+        }
+        out
+    }
+
     pub(super) fn set_separate_file(&mut self, path: PathBuf) {
         if let Some(parent) = path.parent() {
             self.last_audio_dir = Some(parent.to_path_buf());
@@ -118,10 +206,11 @@ impl App {
         let mut gains_changed = false;
         let mut volume_changed = false;
 
-        widgets::page_scroll(ui, TITLE, widgets::CONTENT_MAX, |ui| {
+        let kind = self.separate.kind;
+        widgets::page_scroll(ui, kind.title(), widgets::CONTENT_MAX, |ui| {
             if !bar {
-                let title = widgets::title(ui, TITLE);
-                a11y::heading(&title, TITLE, 2);
+                let title = widgets::title(ui, kind.title());
+                a11y::heading(&title, kind.title(), 2);
             }
 
             if let Some(err) = self.separate.error.clone() {
@@ -130,7 +219,7 @@ impl App {
             }
 
             widgets::group_label(ui, "Audio");
-            widgets::group_help(ui, "Split audio into stems with HTDemucs on OpenVINO.");
+            widgets::group_help(ui, kind.help());
             widgets::group(ui, |ui| {
                 let (file_title, file_help) = match &self.separate.file {
                     Some(path) => (file_label(path), path.display().to_string()),
@@ -151,13 +240,20 @@ impl App {
                     }
                 });
 
-                Row::new("Model")
-                    .help("6 stems adds guitar and piano.")
-                    .show(ui, |ui, _| {
-                        ui.add_enabled_ui(!self.separate.running, |ui| {
-                            widgets::segmented(ui, "Stem model", &mut self.separate.model, &MODELS);
+                if kind == Kind::Stems {
+                    Row::new("Model")
+                        .help("6 stems adds guitar and piano.")
+                        .show(ui, |ui, _| {
+                            ui.add_enabled_ui(!self.separate.running, |ui| {
+                                widgets::segmented(
+                                    ui,
+                                    "Stem model",
+                                    &mut self.separate.model,
+                                    &MODELS,
+                                );
+                            });
                         });
-                    });
+                }
 
                 Row::new("Region (optional)")
                     .help("Seconds or m:ss; leave blank for the whole file.")
@@ -185,7 +281,7 @@ impl App {
                         Some((done, total)) if total > 0 => {
                             format!("Separating segment {done} of {total}…")
                         }
-                        _ => "Loading HTDemucs and separating…".to_owned(),
+                        _ => kind.loading().to_owned(),
                     }
                 } else if let Some(status) = &self.separate.status {
                     status.clone()
@@ -209,7 +305,7 @@ impl App {
                     } else {
                         let ready = self.separate.file.is_some();
                         if ui
-                            .add_enabled(ready, Button::primary("Separate stems"))
+                            .add_enabled(ready, Button::primary(kind.run_label()))
                             .clicked()
                         {
                             start_sep = true;
@@ -367,7 +463,7 @@ impl App {
 
         let ctx = ui.ctx().clone();
         if ask_file {
-            self.ask_for_audio_file(&ctx, Page::Separate);
+            self.ask_for_audio_file(&ctx, kind.page());
         }
         if start_sep {
             self.start_separation(&ctx);
@@ -463,6 +559,7 @@ impl App {
         self.separate.generation += 1;
 
         let generation = self.separate.generation;
+        let page = self.separate.kind;
         let model = self.separate.model;
         let output_dir = stem_output_dir(&input, model);
         let vinospeak = self.vinospeak.clone();
@@ -480,11 +577,11 @@ impl App {
                 end,
                 cancel,
                 move |done, total| {
-                    let _ = prog_tx.send(Reply::SeparateProgress(generation, done, total));
+                    let _ = prog_tx.send(Reply::SeparateProgress(page, generation, done, total));
                     prog_ctx.request_repaint();
                 },
             );
-            let _ = tx.send(Reply::Separated(generation, res));
+            let _ = tx.send(Reply::Separated(page, generation, res));
             ctx.request_repaint();
         });
     }
@@ -600,9 +697,10 @@ impl App {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| "mix".to_owned());
         let name = format!("{base}_mix.wav");
+        let page = self.separate.kind;
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(Reply::ExportMixTo(open::save_dialog(&name, "WAV")));
+            let _ = tx.send(Reply::ExportMixTo(page, open::save_dialog(&name, "WAV")));
             ctx.request_repaint();
         });
     }
@@ -631,11 +729,12 @@ impl App {
             .map(|e| e.to_string_lossy().into_owned())
             .unwrap_or_else(|| "wav".to_owned());
         let default_name = format!("{stem_name}.{suffix}");
-        let kind = suffix.to_uppercase();
+        let format = suffix.to_uppercase();
+        let page = self.separate.kind;
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let chosen = open::save_dialog(&default_name, &kind);
-            let _ = tx.send(Reply::ExportStemTo(stem_name, stem_path, chosen));
+            let chosen = open::save_dialog(&default_name, &format);
+            let _ = tx.send(Reply::ExportStemTo(page, stem_name, stem_path, chosen));
             ctx.request_repaint();
         });
     }

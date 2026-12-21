@@ -66,6 +66,7 @@ impl App {
         let modes = [
             (Page::Reader, Icon::Speaker, "Read"),
             (Page::Separate, Icon::Sliders, separate::TITLE),
+            (Page::Vocals, Icon::Mic, separate::VOCALS_TITLE),
             (Page::Transcribe, Icon::Music, transcribe::TITLE),
         ];
         for (page, icon, title) in modes {
