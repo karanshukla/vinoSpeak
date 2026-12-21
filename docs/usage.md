@@ -160,6 +160,7 @@ for six subcommands (no PyTorch or TensorFlow required):
 ```bash
 vinospeak separate song.mp3              # drums, bass, other, vocals into song_stems/
 vinospeak separate song.mp3 --model htdemucs_6s --stems guitar,piano
+vinospeak separate song.mp3 --model mel_roformer   # vocals, instrumental
 vinospeak play song_stems/vocals.wav song_stems/drums.wav
 vinospeak notes bass.wav -o bass.mid     # polyphonic transcription (Basic Pitch)
 vinospeak pitch vocal.wav                # monophonic melody (pYIN)
@@ -167,7 +168,13 @@ vinospeak slow solo.wav --speed 0.5      # slowed clip (needs ffmpeg)
 vinospeak check solo.wav mine.mid        # original, MIDI, then both together
 ```
 
-`separate` uses NPU + GPU for `htdemucs` and GPU for `htdemucs_6s`. `--start`
+`separate` uses NPU + GPU for `htdemucs`, GPU for `htdemucs_6s` and the NPU
+for `mel_roformer`. `mel_roformer` (Mel-Band RoFormer) only splits vocals from
+everything else, but it keeps screamed or heavily distorted vocals apart from
+the guitars where HTDemucs mixes them up. Its model is a 913 MB download on
+first use, and the first run compiles for the NPU for about 2.5 minutes.
+Stems and mixes are written as 32-bit float WAV or 24-bit FLAC, so peaks above
+full scale survive in WAV. `--start`
 and `--end` restrict any subcommand to a time region. Put `--` before a
 subcommand word if you want to speak it literally (`vinospeak -- check`).
 

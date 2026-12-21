@@ -18,6 +18,7 @@ from vino_speak.music import (
     models,
     notes,
     pitch,
+    roformer,
     separate,
     slow,
 )
@@ -57,11 +58,12 @@ class _FakeCompiled:
 
 
 def _fake_soundfile_module(monkeypatch, stereo_data=None, sr=44100, fail_read=False):
-    written: list[tuple[Path, np.ndarray, int, int]] = []
+    written: list[tuple[Path, np.ndarray, int, int, str]] = []
 
     class _SF:
         def __init__(self, path, mode, samplerate, channels, subtype, format):
             self.path = Path(path)
+            self.subtype = subtype
             self.samplerate = samplerate
             self.channels = channels
             self._buf: list[np.ndarray] = []
@@ -72,7 +74,7 @@ def _fake_soundfile_module(monkeypatch, stereo_data=None, sr=44100, fail_read=Fa
         def __exit__(self, *exc):
             arr = np.concatenate(self._buf, axis=0) if self._buf else np.zeros((0,))
             self.path.write_bytes(b"RIFF")
-            written.append((self.path, arr, self.samplerate, self.channels))
+            written.append((self.path, arr, self.samplerate, self.channels, self.subtype))
 
         def write(self, data):
             self._buf.append(np.array(data))
@@ -177,6 +179,10 @@ def test_music_pins_are_the_files_the_code_loads():
         for name in names:
             assert name in pinned
             assert name.replace(".xml", ".bin") in pinned
+    pinned = model.load_pins(models.MELROFORMER_PINS).files
+    ir = roformer.IR
+    for name in (ir, ir.replace(".xml", ".bin"), roformer.FREQ_INDICES, roformer.BANDS_PER_FREQ):
+        assert name in pinned
     pinned = model.load_pins(models.HTDEMUCS_PINS).files
     for piece in separate.SPLIT_PIECES:
         assert piece in pinned
@@ -233,6 +239,16 @@ def test_audio_load_slice_and_save(monkeypatch, tmp_path):
 
     with pytest.raises(ValueError, match="1-D or 2-D"):
         audio.save_audio(out_mono, np.zeros((1, 2, 3), dtype=np.float32), 44100)
+
+
+def test_audio_saves_wav_as_float_and_flac_as_24_bit(monkeypatch, tmp_path):
+    written = _fake_soundfile_module(monkeypatch)
+    loud = np.full((2, 100), 1.1, dtype=np.float32)
+    audio.save_audio(tmp_path / "vocals.wav", loud, 44100)
+    assert written[-1][4] == "FLOAT"
+    assert float(written[-1][1].max()) == pytest.approx(1.1)
+    audio.save_audio(tmp_path / "vocals.flac", loud, 44100)
+    assert written[-1][4] == "PCM_24"
 
 
 def test_audio_validation_and_ffmpeg_fallback(monkeypatch, tmp_path):
@@ -357,6 +373,7 @@ def test_separator_single_input_and_errors(monkeypatch, tmp_path):
 def test_default_device_is_the_npu_only_where_there_is_a_split():
     assert separate.default_device("htdemucs") == "NPU"
     assert separate.default_device("htdemucs_6s") == "GPU"
+    assert separate.default_device("mel_roformer") == "NPU"
 
 
 def _split_core(tmp_path, available_devices):
@@ -650,3 +667,114 @@ def test_notes_unnamed_output_port_does_not_raise():
             raise RuntimeError("Attempt to get a name for a Tensor without names")
 
     assert notes._port_name(_Nameless()) == ""
+
+
+# ── roformer.py ──────────────────────────────────────────────────────────────
+
+_FRAMES = 21  # 20 hops of 441: 8820-sample chunks
+
+
+def _roformer(
+    monkeypatch, tmp_path, masks_for, *, freq_indices=None, bands_per_freq=None, seen=None
+):
+    """A VocalSeparator over a fake IR whose masks come from `masks_for(n_bands)`."""
+    ir_dir = tmp_path / "melroformer"
+    ir_dir.mkdir(exist_ok=True)
+    (ir_dir / roformer.IR).write_text("<net/>")
+    fidx = np.arange(2050) if freq_indices is None else freq_indices
+    per_freq = np.ones(1025, dtype=np.int64) if bands_per_freq is None else bands_per_freq
+    np.save(ir_dir / roformer.FREQ_INDICES, fidx)
+    np.save(ir_dir / roformer.BANDS_PER_FREQ, per_freq)
+    devices: list[tuple[str, dict[str, str]]] = []
+
+    def net(feed):
+        if seen is not None:
+            seen.append(feed)
+        return [masks_for(len(fidx)).reshape(1, 1, _FRAMES, -1)]
+
+    compiled = _FakeCompiled(
+        [_FakePort((1, _FRAMES, len(fidx) * 2))], [_FakePort((1, 1, _FRAMES, len(fidx) * 2))], net
+    )
+
+    class _Core:
+        def compile_model(self, path, device, config=None):
+            devices.append((device, config))
+            return compiled
+
+    monkeypatch.setattr(roformer, "open_core", lambda device: _Core())
+    return roformer.VocalSeparator(model_dir=ir_dir), devices
+
+
+def _unit_masks(n_bands):
+    masks = np.zeros((_FRAMES, n_bands, 2), dtype=np.float32)
+    masks[..., 0] = 1.0
+    return masks
+
+
+def test_roformer_unit_mask_returns_the_mix_with_overlapping_bands(monkeypatch, tmp_path):
+    fidx = np.concatenate((np.arange(2050), np.arange(200)))
+    per_freq = np.ones(1025, dtype=np.int64)
+    per_freq[:100] = 2
+    sep, devices = _roformer(
+        monkeypatch, tmp_path, _unit_masks, freq_indices=fidx, bands_per_freq=per_freq
+    )
+    assert devices == [("NPU", {})]
+    assert sep.chunk_samples == 8820
+    mix = np.random.default_rng(0).uniform(-0.5, 0.5, (2, 30000)).astype(np.float32)
+    progress: list[tuple[int, int]] = []
+    out = sep.separate_array(mix, on_progress=lambda d, t: progress.append((d, t)))
+    assert set(out) == set(roformer.STEMS)
+    np.testing.assert_allclose(out["vocals"], mix, atol=1e-4)
+    np.testing.assert_allclose(out["instrumental"], 0.0, atol=1e-4)
+    assert progress[-1][0] == progress[-1][1]
+
+
+def test_roformer_rejects_a_bad_overlap_and_mono(monkeypatch, tmp_path):
+    sep, _ = _roformer(monkeypatch, tmp_path, _unit_masks)
+    with pytest.raises(ValueError, match="Overlap"):
+        sep.separate_array(np.zeros((2, 100), dtype=np.float32), overlap=1.0)
+    with pytest.raises(ValueError, match="stereo"):
+        sep.separate_array(np.zeros(100, dtype=np.float32))
+
+
+def test_roformer_keeps_left_and_right_apart(monkeypatch, tmp_path):
+    def left_only(n_bands):
+        masks = np.zeros((_FRAMES, n_bands, 2), dtype=np.float32)
+        masks[:, 0::2, 0] = 1.0  # rows interleave (f s), so even rows are the left channel
+        return masks
+
+    sep, _ = _roformer(monkeypatch, tmp_path, left_only)
+    mix = np.random.default_rng(1).uniform(-0.5, 0.5, (2, 20000)).astype(np.float32)
+    vocals = sep.separate_array(mix)["vocals"]
+    np.testing.assert_allclose(vocals[0], mix[0], atol=1e-4)
+    np.testing.assert_allclose(vocals[1], 0.0, atol=1e-4)
+
+
+def test_roformer_feeds_the_unnormalised_spectrum(monkeypatch, tmp_path):
+    seen: list[np.ndarray] = []
+    sep, _ = _roformer(monkeypatch, tmp_path, _unit_masks, seen=seen)
+    t = np.arange(sep.chunk_samples) / 44100
+    sine = np.sin(2 * np.pi * 1000 * t).astype(np.float32)
+    sep.separate_array(np.stack((sine, sine)))
+    # torch.stft(normalized=False) of a unit sine peaks at sum(hann(2048)) / 2 = 512.
+    assert 450 < max(float(np.abs(feed).max()) for feed in seen) < 520
+
+
+def test_separate_file_runs_mel_roformer(monkeypatch, tmp_path):
+    sep_dir = tmp_path / "melroformer"
+    _roformer(monkeypatch, tmp_path, _unit_masks)
+    _fake_soundfile_module(
+        monkeypatch, stereo_data=np.ones((12000, 2), dtype=np.float32) * 0.2, sr=44100
+    )
+    src = tmp_path / "song.wav"
+    src.write_bytes(b"RIFF")
+    written = separate.separate_file(
+        src, tmp_path / "stems", model_name="mel_roformer", model_dir=sep_dir
+    )
+    assert set(written) == {"vocals", "instrumental"}
+    with pytest.raises(ValueError, match="Unknown stem"):
+        separate.separate_file(src, tmp_path / "stems", model_name="mel_roformer", stems=["drums"])
+    with pytest.raises(ValueError, match="for HTDemucs"):
+        separate.Separator("mel_roformer")
+    with pytest.raises(ValueError, match="choose from htdemucs, htdemucs_6s, mel_roformer"):
+        separate.separate_file(src, tmp_path / "stems", model_name="banjo")

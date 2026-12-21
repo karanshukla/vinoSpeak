@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "generated_by": "scripts/update_pins.py, generated data, do not edit by hand",
+  "model_id": "arankays/melroformer-vocals-ov",
+  "revision": "9377745f81aa21334ccdfa8d693cea16cdd7b397",
+  "recorded": "2026-12-20",
+  "files": {
+    "LICENSE": {
+      "sha256": "e8f82cdd6e2da93263c9030b870a763a3d0f8f3684150d0786ed8e93ab425209",
+      "size": 1217
+    },
+    "freq_indices.npy": {
+      "sha256": "ca967fe866c0fc0191fdd017ea3f3d4eb942580d861e5c7b89ffe973837a278d",
+      "size": 31792
+    },
+    "melroformer_vocals.bin": {
+      "sha256": "6cfb62a068f18fa4fe0928cdd484fdd753ed371f1f2cfc94140baf9f159a815f",
+      "size": 912814080
+    },
+    "melroformer_vocals.xml": {
+      "sha256": "baac068ea3ff77943de3e6df7d0b251d4d73e0b2690f741b7a5c862e5fa3361b",
+      "size": 1786298
+    },
+    "num_bands_per_freq.npy": {
+      "sha256": "989ba83d99c32a7accaa9199303c60840e8e239a7dca18d1402a844c4c6535f6",
+      "size": 8328
+    }
+  }
+}

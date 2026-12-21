@@ -8,9 +8,10 @@ is meant to be read in review.
     python scripts/update_pins.py REVISION       # Kokoro, a specific commit
     python scripts/update_pins.py --model htdemucs [REVISION]
 
---model is kokoro (vino_speak/model_pins.json), basic-pitch or htdemucs
-(vino_speak/music/*_pins.json). Downloads the pinned files of the revision
-(~160 MB for Kokoro, ~225 MB for HTDemucs) to a scratch directory under
+--model is kokoro (vino_speak/model_pins.json), basic-pitch, htdemucs or
+mel-roformer (vino_speak/music/*_pins.json). Downloads the pinned files of the
+revision (~160 MB for Kokoro, ~225 MB for HTDemucs, ~915 MB for Mel-Band
+RoFormer) to a scratch directory under
 ~/.cache, hashes every file, and cross-checks the LFS files against the sha256
 the Hub API reports for them.
 """
@@ -38,6 +39,7 @@ TARGETS: dict[str, tuple[str, Path, tuple[str, ...]]] = {
     "kokoro": (MODEL_ID, PINS_PATH, ()),
     "basic-pitch": (music_models.BASIC_PITCH_REPO_ID, music_models.BASIC_PITCH_PINS, ()),
     "htdemucs": (music_models.HTDEMUCS_REPO_ID, music_models.HTDEMUCS_PINS, ()),
+    "mel-roformer": (music_models.MELROFORMER_REPO_ID, music_models.MELROFORMER_PINS, ()),
 }
 
 

@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import MusicDependencyError, check, notes, pitch, play, separate, slow
+from . import MusicDependencyError, check, notes, pitch, play, roformer, separate, slow
 from .audio import SUPPORTED_FORMATS
 from .midi import Note
 
@@ -27,7 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sep = subparsers.add_parser(
         "separate",
-        help="Separate an audio file into stems with HTDemucs on OpenVINO.",
+        help="Separate an audio file into stems on OpenVINO (HTDemucs or Mel-Band RoFormer).",
     )
     sep.add_argument("input", type=Path, help="Input audio file.")
     sep.add_argument(
@@ -54,14 +54,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sep.add_argument(
         "--device",
-        help="OpenVINO device (default: NPU for htdemucs, GPU for htdemucs_6s).",
+        help="OpenVINO device (default: NPU for htdemucs and mel_roformer, GPU for htdemucs_6s).",
     )
-    sep.add_argument("--model-dir", type=Path, help="Local directory with HTDemucs OpenVINO IRs.")
+    sep.add_argument(
+        "--model-dir", type=Path, help="Local directory with the model's OpenVINO IRs."
+    )
     sep.add_argument(
         "--overlap",
         type=float,
-        default=separate.DEFAULT_OVERLAP,
-        help=f"Segment overlap fraction in [0, 1) (default: {separate.DEFAULT_OVERLAP}).",
+        help=(
+            f"Segment overlap fraction in [0, 1) (default: {separate.DEFAULT_OVERLAP} for HTDemucs, "
+            f"{roformer.DEFAULT_OVERLAP} for {separate.ROFORMER})."
+        ),
     )
     sep.add_argument("--json", action="store_true", dest="as_json", help="Print stems as JSON.")
     _add_region_args(sep)

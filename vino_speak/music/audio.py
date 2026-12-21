@@ -144,6 +144,7 @@ def save_audio(path: Path, samples: np.ndarray, sample_rate: int) -> None:
     """Write 1-D `(N,)` or 2-D `(C, N)` float32 audio atomically."""
     sf = require_soundfile()
     container, encoding = check_output(path)
+    encoding = _MUSIC_ENCODINGS.get(container, encoding)
     np = _require_numpy()
     arr = np.asarray(samples, dtype=np.float32)
     if arr.ndim == 1:
@@ -167,3 +168,7 @@ def save_audio(path: Path, samples: np.ndarray, sample_rate: int) -> None:
 
 
 SUPPORTED_FORMATS = tuple(FORMATS)
+
+# Separated stems can peak above full scale, which integer WAV would clip
+# (pinned by `test_music_engines.py::test_audio_saves_wav_as_float_and_flac_as_24_bit`).
+_MUSIC_ENCODINGS = {"WAV": "FLOAT", "FLAC": "PCM_24"}
