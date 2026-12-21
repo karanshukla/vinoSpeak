@@ -12,7 +12,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .models import MELROFORMER_PINS, compile_config, ensure_music_model, open_core
+from .. import model
+from .models import (
+    MELROFORMER_PINS,
+    compile_cache_dir,
+    compile_config,
+    ensure_music_model,
+    open_core,
+)
 from .stft import istft, stft
 
 if TYPE_CHECKING:
@@ -28,6 +35,13 @@ FREQ_INDICES = "freq_indices.npy"
 BANDS_PER_FREQ = "num_bands_per_freq.npy"
 
 Progress = Callable[[int, int], None]
+
+
+def compiled_marker(device: str) -> Path:
+    """Written after the first compile for `device`, so the next run knows the
+    compile cache holds this revision's blob."""
+    revision = model.load_pins(MELROFORMER_PINS).revision
+    return compile_cache_dir() / f"melroformer-{revision}-{device.upper()}.compiled"
 
 
 def _static_frames(compiled: Any) -> int:
@@ -46,7 +60,15 @@ def _crossfade(length: int) -> np.ndarray:
 class VocalSeparator:
     """Loaded Mel-Band RoFormer pipeline: stereo mix in, vocals and instrumental out."""
 
-    def __init__(self, *, device: str | None = None, model_dir: Path | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        device: str | None = None,
+        model_dir: Path | None = None,
+        on_compile: Callable[[str], None] | None = None,
+    ) -> None:
+        """`on_compile(device)` runs before a compile the cache can't serve
+        (pinned by `test_music_engines.py::test_roformer_reports_only_the_first_compile`)."""
         import numpy as np
 
         device = device or DEFAULT_DEVICE
@@ -54,7 +76,12 @@ class VocalSeparator:
             "melroformer-vocals-ov", MELROFORMER_PINS, model_dir=model_dir
         )
         core = open_core(device)
+        marker = compiled_marker(device)
+        if on_compile is not None and not marker.exists():
+            on_compile(device)
         self._net = core.compile_model(str(directory / IR), device, compile_config(device))
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
         self.frames = _static_frames(self._net)
         self.chunk_samples = (self.frames - 1) * HOP_LENGTH
         self._freq_indices = np.load(directory / FREQ_INDICES)

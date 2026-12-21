@@ -36,6 +36,8 @@ def test_cli_dispatches_separate(monkeypatch, capsys, tmp_path):
     assert called["kwargs"]["stems"] == ["vocals"]
     assert called["kwargs"]["model_name"] == "htdemucs_6s"
     assert "vocals" in capsys.readouterr().out
+    called["kwargs"]["on_compile"]("NPU")
+    assert "Compiling the model for the NPU, one time only" in capsys.readouterr().err
 
 
 def test_cli_dispatches_notes_json_and_text(monkeypatch, capsys, tmp_path):
@@ -91,6 +93,7 @@ def test_music_cli_reports_errors_and_ctrl_c(monkeypatch, capsys, tmp_path):
 
 def test_cli_dispatches_separate_json_and_progress(monkeypatch, capsys, tmp_path):
     def fake_sep(input_path, output_dir, **kwargs):
+        kwargs["on_compile"]("NPU")
         if kwargs.get("on_progress") is not None:
             kwargs["on_progress"](1, 2)
             kwargs["on_progress"](2, 2)
@@ -104,6 +107,7 @@ def test_cli_dispatches_separate_json_and_progress(monkeypatch, capsys, tmp_path
     assert set(payload["stems"]) == {"drums", "vocals"}
     progress_lines = [json.loads(line) for line in captured.err.strip().splitlines()]
     assert progress_lines == [
+        {"event": "compiling", "device": "NPU"},
         {"event": "progress", "done": 1, "total": 2},
         {"event": "progress", "done": 2, "total": 2},
     ]

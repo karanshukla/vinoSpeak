@@ -43,6 +43,7 @@ ROFORMER = "mel_roformer"
 MODELS: dict[str, tuple[str, ...]] = {**HTDEMUCS_MODELS, ROFORMER: roformer.STEMS}
 SPLIT_MODELS = frozenset({"htdemucs"})
 SPLIT_PIECES = ("split/enc.xml", "split/mid.xml", "split/dec.xml")
+NPU_DEFAULT_MODELS = SPLIT_MODELS | {ROFORMER}
 
 
 def _ir_candidates(model_name: str) -> tuple[str, ...]:
@@ -81,7 +82,7 @@ def _triangular_weight(length: int, power: float = 1.0) -> np.ndarray:
 
 def default_device(model_name: str) -> str:
     """NPU where the whole model compiles for it or has a split, GPU otherwise."""
-    return "NPU" if model_name in SPLIT_MODELS or model_name == ROFORMER else "GPU"
+    return "NPU" if model_name in NPU_DEFAULT_MODELS else "GPU"
 
 
 def _transformer_device(core: Any) -> str:
@@ -254,6 +255,7 @@ def separate_file(
     start: float | None = None,
     end: float | None = None,
     on_progress: Progress | None = None,
+    on_compile: Callable[[str], None] | None = None,
 ) -> dict[str, Path]:
     """Separate `input_path` into stem audio files inside `output_dir`."""
     suffix = audio_format if audio_format.startswith(".") else f".{audio_format}"
@@ -273,7 +275,9 @@ def separate_file(
     tuning = {} if overlap is None else {"overlap": overlap}
     separator: Separator | roformer.VocalSeparator
     if model_name == ROFORMER:
-        separator = roformer.VocalSeparator(device=device, model_dir=model_dir)
+        separator = roformer.VocalSeparator(
+            device=device, model_dir=model_dir, on_compile=on_compile
+        )
     else:
         separator = Separator(model_name, device=device, model_dir=model_dir)
     separated = separator.separate_array(mix, on_progress=on_progress, **tuning)

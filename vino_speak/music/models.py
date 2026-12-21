@@ -68,7 +68,8 @@ def find_ir(directory: Path, candidates: Sequence[str]) -> Path:
 
 def compile_config(device: str) -> dict[str, str]:
     """GPU defaults to fp16, which wrecks HTDemucs's output (pinned by
-    `test_music_engines.py::test_separator_compiles_gpu_in_f32`)."""
+    `test_music_engines.py::test_separator_compiles_gpu_in_f32`). Mel-Band
+    RoFormer gets the same, assumed rather than measured."""
     precision = {"INFERENCE_PRECISION_HINT": "f32"} if device.upper().startswith("GPU") else {}
     return {**precision, **compile_properties(device)}
 

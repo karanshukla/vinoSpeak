@@ -172,7 +172,8 @@ vinospeak check solo.wav mine.mid        # original, MIDI, then both together
 for `mel_roformer`. `mel_roformer` (Mel-Band RoFormer) only splits vocals from
 everything else, but it keeps screamed or heavily distorted vocals apart from
 the guitars where HTDemucs mixes them up. Its model is a 913 MB download on
-first use, and the first run compiles for the NPU for about 2.5 minutes.
+first use, and the first run compiles for the NPU for about 2.5 minutes, using
+up to about 4 GB of memory.
 Stems and mixes are written as 32-bit float WAV or 24-bit FLAC, so peaks above
 full scale survive in WAV. `--start`
 and `--end` restrict any subcommand to a time region. Put `--` before a

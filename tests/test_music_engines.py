@@ -678,6 +678,7 @@ def _roformer(
     monkeypatch, tmp_path, masks_for, *, freq_indices=None, bands_per_freq=None, seen=None
 ):
     """A VocalSeparator over a fake IR whose masks come from `masks_for(n_bands)`."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     ir_dir = tmp_path / "melroformer"
     ir_dir.mkdir(exist_ok=True)
     (ir_dir / roformer.IR).write_text("<net/>")
@@ -727,6 +728,18 @@ def test_roformer_unit_mask_returns_the_mix_with_overlapping_bands(monkeypatch, 
     np.testing.assert_allclose(out["vocals"], mix, atol=1e-4)
     np.testing.assert_allclose(out["instrumental"], 0.0, atol=1e-4)
     assert progress[-1][0] == progress[-1][1]
+
+
+def test_roformer_reports_only_the_first_compile(monkeypatch, tmp_path):
+    _roformer(monkeypatch, tmp_path, _unit_masks)
+    compiles: list[str] = []
+    roformer.VocalSeparator(model_dir=tmp_path / "melroformer", on_compile=compiles.append)
+    assert compiles == []  # the helper's separator already compiled for the NPU
+    roformer.compiled_marker("NPU").unlink()
+    roformer.VocalSeparator(model_dir=tmp_path / "melroformer", on_compile=compiles.append)
+    roformer.VocalSeparator(model_dir=tmp_path / "melroformer", on_compile=compiles.append)
+    assert compiles == ["NPU"]
+    assert roformer.compiled_marker("NPU").parent == models.compile_cache_dir()
 
 
 def test_roformer_rejects_a_bad_overlap_and_mono(monkeypatch, tmp_path):

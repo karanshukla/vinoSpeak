@@ -84,7 +84,7 @@ enum Reply {
     /// Where the desktop's save dialog said to save the speech.
     SaveTo(anyhow::Result<Option<PathBuf>>),
     /// Progress and completion of `vinospeak separate`.
-    SeparateProgress(separate::Kind, u64, usize, usize),
+    SeparateProgress(separate::Kind, u64, crate::music::JobEvent),
     Separated(
         separate::Kind,
         u64,
@@ -382,10 +382,9 @@ impl App {
                 Reply::Deleted(said) => self.on_deleted(said),
                 Reply::Translation(said) => self.on_translation(said),
                 Reply::SaveTo(chosen) => self.on_save_to(ctx, chosen),
-                Reply::SeparateProgress(kind, generation, done, total) => self
-                    .with_separate(kind, |app| {
-                        app.on_separate_progress(generation, done, total)
-                    }),
+                Reply::SeparateProgress(kind, generation, event) => {
+                    self.with_separate(kind, |app| app.on_separate_progress(generation, event));
+                }
                 Reply::Separated(kind, generation, res) => {
                     self.with_separate(kind, |app| app.on_separated(generation, res));
                 }

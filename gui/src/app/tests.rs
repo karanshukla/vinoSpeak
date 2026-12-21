@@ -53,6 +53,8 @@ if [ "$1" = "separate" ]; then
     mkdir -p "$dir/stems"
     case "$*" in
     *mel_roformer*)
+        echo '{"event": "compiling", "device": "NPU"}' >&2
+        sleep 0.5
         : > "$dir/stems/vocals.wav"
         : > "$dir/stems/instrumental.wav"
         printf '{"model":"mel_roformer","output_dir":"%s/stems","stems":{"vocals":"%s/stems/vocals.wav","instrumental":"%s/stems/instrumental.wav"}}\n' "$dir" "$dir" "$dir"
@@ -1905,18 +1907,26 @@ fn the_vocals_page_keeps_its_own_stems() {
     h.run();
     h.get_by_role_and_label(Role::Button, "Separate vocals")
         .click();
-    wait_for(&mut h, "Instrumental");
+    wait_until(&mut h, "the compiling event", |h| {
+        h.state().separate.compiling
+    });
     assert!(
         scratch
             .read("separate-args")
             .contains("--model mel_roformer")
     );
 
+    // Leave while the job runs: its result must land in the Vocals page's state.
     h.get_by_role_and_label(Role::Tab, "Separate").click();
     wait_for(&mut h, "Separate stems");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.state().other_separate.result.is_none() {
+        assert!(Instant::now() < deadline, "the vocals job never finished");
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+    }
     assert!(!shows(&h, "Instrumental"));
     assert!(h.state().separate.result.is_none());
-    assert!(h.state().other_separate.result.is_some());
 
     h.get_by_role_and_label(Role::Tab, "Vocals").click();
     wait_for(&mut h, "Instrumental");

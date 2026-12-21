@@ -193,7 +193,7 @@ readings or meaningful position divergence to avoid desktop widget jitter.
   was trained on, because the 8 s graph doesn't compile for the NPU: on
   2026-12-20 (Wildcat Lake, 15 GB, OpenVINO 2026.5.1) it ran 14 min, reached
   5.1 GB and was killed by the kernel for memory. The 2.5 s graph compiles in
-  146 s under 7 GB and separates a 1 min 45 s song in 57 s with 50% overlap,
+  146 s with a 3.8 GB peak (resident, the whole `separate` process) and separates a 1 min 45 s song in 57 s with 50% overlap,
   against 5 min 46 s for PyTorch on the CPU. Its vocals correlate at 0.992 with
   PyTorch's 8 s chunks and differ by −18 dB, spread evenly with no peaks at chunk
   seams; each stem's share of every band agreed to within 0.7 points. The song

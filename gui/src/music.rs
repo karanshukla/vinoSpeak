@@ -182,14 +182,25 @@ fn stem_sort_key(name: &str) -> (usize, &str) {
     (idx, name)
 }
 
-fn parse_progress_line(line: &str) -> Option<(usize, usize)> {
+/// A JSON line `vinospeak` writes to stderr while a job runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobEvent {
+    Progress(usize, usize),
+    /// The model is compiling with nothing in the compile cache, which takes minutes.
+    Compiling,
+}
+
+fn parse_event_line(line: &str) -> Option<JobEvent> {
     let val: Value = serde_json::from_str(line).ok()?;
-    if val.get("event")?.as_str()? != "progress" {
-        return None;
+    match val.get("event")?.as_str()? {
+        "progress" => {
+            let done = val.get("done")?.as_u64()? as usize;
+            let total = val.get("total")?.as_u64()? as usize;
+            Some(JobEvent::Progress(done, total))
+        }
+        "compiling" => Some(JobEvent::Compiling),
+        _ => None,
     }
-    let done = val.get("done")?.as_u64()? as usize;
-    let total = val.get("total")?.as_u64()? as usize;
-    Some((done, total))
 }
 
 fn parse_separate_json(stdout: &str) -> Result<SeparateResult> {
@@ -257,7 +268,7 @@ fn parse_notes_json(stdout: &str) -> Result<Vec<DetectedNote>> {
 fn run_with_progress(
     mut cmd: Command,
     cancel: Arc<AtomicBool>,
-    on_progress: impl Fn(usize, usize) + Send + 'static,
+    on_event: impl Fn(JobEvent) + Send + 'static,
 ) -> Result<String> {
     let mut child = cmd
         .stdin(Stdio::null())
@@ -270,8 +281,8 @@ fn run_with_progress(
         let mut last_err = String::new();
         if let Some(err) = stderr {
             for line in BufReader::new(err).lines().map_while(Result::ok) {
-                if let Some((done, total)) = parse_progress_line(&line) {
-                    on_progress(done, total);
+                if let Some(event) = parse_event_line(&line) {
+                    on_event(event);
                 } else if !line.trim().is_empty() {
                     last_err = line;
                 }
@@ -327,7 +338,7 @@ pub fn run_separate(
     start: Option<f64>,
     end: Option<f64>,
     cancel: Arc<AtomicBool>,
-    on_progress: impl Fn(usize, usize) + Send + 'static,
+    on_event: impl Fn(JobEvent) + Send + 'static,
 ) -> Result<SeparateResult> {
     let mut cmd = Command::new(vinospeak);
     cmd.arg("separate")
@@ -341,7 +352,7 @@ pub fn run_separate(
     if let Some(e) = end {
         cmd.args(["--end", &e.to_string()]);
     }
-    let stdout = run_with_progress(cmd, cancel, on_progress)?;
+    let stdout = run_with_progress(cmd, cancel, on_event)?;
     parse_separate_json(&stdout)
 }
 
@@ -368,7 +379,11 @@ pub fn run_transcribe(
     if let Some(e) = end {
         cmd.args(["--end", &e.to_string()]);
     }
-    let stdout = run_with_progress(cmd, cancel, on_progress)?;
+    let stdout = run_with_progress(cmd, cancel, move |event| {
+        if let JobEvent::Progress(done, total) = event {
+            on_progress(done, total);
+        }
+    })?;
     parse_notes_json(&stdout)
 }
 
@@ -550,7 +565,7 @@ pub fn run_slow(
     if let Some(e) = end {
         cmd.args(["--end", &e.to_string()]);
     }
-    let _ = run_with_progress(cmd, Arc::new(AtomicBool::new(false)), |_, _| {})?;
+    let _ = run_with_progress(cmd, Arc::new(AtomicBool::new(false)), |_| {})?;
     Ok(output.to_path_buf())
 }
 
@@ -571,7 +586,7 @@ pub fn run_check(
     if let Some(e) = end {
         cmd.args(["--end", &e.to_string()]);
     }
-    let _ = run_with_progress(cmd, Arc::new(AtomicBool::new(false)), |_, _| {})?;
+    let _ = run_with_progress(cmd, Arc::new(AtomicBool::new(false)), |_| {})?;
     Ok(output.to_path_buf())
 }
 
@@ -677,6 +692,20 @@ pub fn format_guitar_tab(notes: &[DetectedNote]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stderr_lines_become_progress_and_compiling_events() {
+        assert_eq!(
+            parse_event_line(r#"{"event": "progress", "done": 3, "total": 87}"#),
+            Some(JobEvent::Progress(3, 87))
+        );
+        assert_eq!(
+            parse_event_line(r#"{"event": "compiling", "device": "NPU"}"#),
+            Some(JobEvent::Compiling)
+        );
+        assert_eq!(parse_event_line("Compiling the model for the NPU"), None);
+        assert_eq!(parse_event_line(r#"{"event": "ready"}"#), None);
+    }
 
     #[test]
     fn parse_time_accepts_blank_seconds_and_minutes() {

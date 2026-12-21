@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from . import MusicDependencyError, check, notes, pitch, play, roformer, separate, slow
@@ -241,6 +241,18 @@ def _progress(label: str, *, as_json: bool = False) -> separate.Progress | None:
     return report
 
 
+def _compiling(*, as_json: bool) -> Callable[[str], None]:
+    def report(device: str) -> None:
+        if as_json:
+            print(json.dumps({"event": "compiling", "device": device}), file=sys.stderr, flush=True)
+        else:
+            print(
+                f"Compiling the model for the {device}, one time only…", file=sys.stderr, flush=True
+            )
+
+    return report
+
+
 def _run_separate(args: argparse.Namespace) -> None:
     output_dir: Path = args.output_dir or args.input.with_name(f"{args.input.stem}_stems")
     stems = [s.strip() for s in args.stems.split(",") if s.strip()] if args.stems else None
@@ -256,6 +268,7 @@ def _run_separate(args: argparse.Namespace) -> None:
         start=args.start,
         end=args.end,
         on_progress=_progress("Separating", as_json=args.as_json),
+        on_compile=_compiling(as_json=args.as_json),
     )
     if args.as_json:
         payload = {

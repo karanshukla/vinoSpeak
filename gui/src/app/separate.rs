@@ -21,6 +21,7 @@ use crate::open;
 
 pub(super) const TITLE: &str = "Separate";
 pub(super) const VOCALS_TITLE: &str = "Vocals";
+const COMPILING: &str = "Compiling the model, one time only. This takes a few minutes…";
 
 /// Which page a `SeparateState` belongs to. `App::separate` holds the shown
 /// page's state and `App::other_separate` the other's (pinned by
@@ -92,6 +93,8 @@ pub(super) struct SeparateState {
     pub(super) running: bool,
     pub(super) cancel: Option<Arc<AtomicBool>>,
     pub(super) progress: Option<(usize, usize)>,
+    /// The CLI said the model is compiling for the first time.
+    pub(super) compiling: bool,
     pub(super) result: Option<SeparateResult>,
     pub(super) mixer: Option<(StemMixer, mpsc::Receiver<MixerEvent>)>,
     pub(super) playing: bool,
@@ -119,6 +122,7 @@ impl SeparateState {
             running: false,
             cancel: None,
             progress: None,
+            compiling: false,
             result: None,
             mixer: None,
             playing: false,
@@ -281,6 +285,7 @@ impl App {
                         Some((done, total)) if total > 0 => {
                             format!("Separating segment {done} of {total}…")
                         }
+                        _ if self.separate.compiling => COMPILING.to_owned(),
                         _ => kind.loading().to_owned(),
                     }
                 } else if let Some(status) = &self.separate.status {
@@ -556,6 +561,7 @@ impl App {
         self.separate.status = None;
         self.separate.running = true;
         self.separate.progress = None;
+        self.separate.compiling = false;
         self.separate.generation += 1;
 
         let generation = self.separate.generation;
@@ -576,8 +582,8 @@ impl App {
                 start,
                 end,
                 cancel,
-                move |done, total| {
-                    let _ = prog_tx.send(Reply::SeparateProgress(page, generation, done, total));
+                move |event| {
+                    let _ = prog_tx.send(Reply::SeparateProgress(page, generation, event));
                     prog_ctx.request_repaint();
                 },
             );
@@ -586,9 +592,16 @@ impl App {
         });
     }
 
-    pub(super) fn on_separate_progress(&mut self, generation: u64, done: usize, total: usize) {
-        if generation == self.separate.generation {
-            self.separate.progress = Some((done, total));
+    pub(super) fn on_separate_progress(&mut self, generation: u64, event: music::JobEvent) {
+        if generation != self.separate.generation {
+            return;
+        }
+        match event {
+            music::JobEvent::Progress(done, total) => {
+                self.separate.compiling = false;
+                self.separate.progress = Some((done, total));
+            }
+            music::JobEvent::Compiling => self.separate.compiling = true,
         }
     }
 
