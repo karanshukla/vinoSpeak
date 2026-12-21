@@ -127,6 +127,15 @@ def test_every_device_gets_openvinos_own_partitioning(fake_runtime, device):
     assert FakePipeline.instances[0].properties == {}
 
 
+def test_a_gpu_pipeline_on_efficiency_cores_compiles_single_threaded_without_the_cache(
+    fake_runtime, monkeypatch
+):
+    monkeypatch.setattr(model, "efficiency_cores_only", lambda: True)
+    tts.Synthesizer("GPU", fake_runtime)
+    assert FakePipeline.instances[0].properties == {"COMPILATION_NUM_THREADS": "1"}
+    assert FakePipeline.instances[0].cache_dir is None
+
+
 def test_every_pipeline_shares_the_compile_cache(fake_runtime, monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     tts.Synthesizer("NPU", fake_runtime)

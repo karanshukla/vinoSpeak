@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ..model import compile_properties
 from .audio import load_audio
 from .midi import Note, write_midi
 from .models import BASIC_PITCH_PINS, ensure_music_model, find_ir, open_core
@@ -164,10 +165,14 @@ class NoteTranscriber:
         if frontend_ir is not None and frontend_ir != backbone_ir:
             # Front end stays on CPU: fp16 on NPU/GPU underflows log-CQT.
             self._frontend: Any = core.compile_model(str(frontend_ir), "CPU")
-            self._backbone: Any = core.compile_model(str(backbone_ir), device)
+            self._backbone: Any = core.compile_model(
+                str(backbone_ir), device, compile_properties(device)
+            )
         else:
             self._frontend = None
-            self._backbone = core.compile_model(str(backbone_ir), device)
+            self._backbone = core.compile_model(
+                str(backbone_ir), device, compile_properties(device)
+            )
 
     def _infer_window(self, chunk: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         import numpy

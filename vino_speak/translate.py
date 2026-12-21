@@ -268,7 +268,7 @@ class SmolLM3:
         except ovfetch.OvfetchError:
             if with_npu:
                 raise
-        properties: dict[str, Any] = {"CACHE_DIR": str(compile_cache_dir() / device)}
+        properties: dict[str, Any] = model.pipeline_properties(device, compile_cache_dir() / device)
         if with_npu:
             properties.update(NPU_PROPERTIES)
         self._genai = ov_genai

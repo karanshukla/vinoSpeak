@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ..model import compile_properties
 from .audio import load_audio, save_audio
 from .models import (
     HTDEMUCS_PINS,
@@ -77,7 +78,8 @@ def _triangular_weight(length: int, power: float = 1.0) -> np.ndarray:
 def _compile_config(device: str) -> dict[str, str]:
     """GPU defaults to fp16, which wrecks HTDemucs's output (pinned by
     `test_music_engines.py::test_separator_compiles_gpu_in_f32`)."""
-    return {"INFERENCE_PRECISION_HINT": "f32"} if device.upper().startswith("GPU") else {}
+    precision = {"INFERENCE_PRECISION_HINT": "f32"} if device.upper().startswith("GPU") else {}
+    return {**precision, **compile_properties(device)}
 
 
 def default_device(model_name: str) -> str:

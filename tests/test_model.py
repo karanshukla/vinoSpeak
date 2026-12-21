@@ -275,3 +275,48 @@ def test_a_stale_default_cache_says_how_to_delete_it(cache, fake_hub):
     write(model.default_model_dir(), {**FILES, "openvino_model.bin": b"an older, longer export"})
     with pytest.raises(model.ModelIntegrityError, match="vinospeak --delete-model"):
         model.ensure_model(model.default_model_dir())
+
+
+_real_efficiency_cores_only = model.efficiency_cores_only
+
+
+def test_cpu_lists_parse_like_sysfs():
+    assert model._cpu_list("0-1,4,6-7\n") == {0, 1, 4, 6, 7}
+
+
+def p_cores(tmp_path, text):
+    path = tmp_path / "cpus"
+    path.write_text(text)
+    return path
+
+
+def test_efficiency_cores_only_reads_the_p_cores_and_this_process_affinity(monkeypatch, tmp_path):
+    monkeypatch.setattr(model.os, "sched_getaffinity", lambda pid: {2, 3, 4, 5})
+    assert _real_efficiency_cores_only(p_cores(tmp_path, "0-1\n"))
+    monkeypatch.setattr(model.os, "sched_getaffinity", lambda pid: {1, 2, 3})
+    assert not _real_efficiency_cores_only(p_cores(tmp_path, "0-1\n"))
+
+
+def test_one_cpu_or_a_chip_that_is_not_hybrid_needs_nothing(monkeypatch, tmp_path):
+    monkeypatch.setattr(model.os, "sched_getaffinity", lambda pid: {3})
+    assert not _real_efficiency_cores_only(p_cores(tmp_path, "0-1\n"))
+    monkeypatch.setattr(model.os, "sched_getaffinity", lambda pid: {0, 1})
+    assert not _real_efficiency_cores_only(tmp_path / "no-cpu_core")
+
+
+def test_the_gpu_workaround_needs_a_gpu_and_no_p_core(monkeypatch):
+    monkeypatch.setattr(model, "efficiency_cores_only", lambda: True)
+    assert model.compile_properties("GPU") == {"COMPILATION_NUM_THREADS": "1"}
+    assert model.compile_properties("gpu.1") == {"COMPILATION_NUM_THREADS": "1"}
+    assert model.compile_properties("NPU") == {}
+    assert model.compile_properties("CPU") == {}
+    monkeypatch.setattr(model, "efficiency_cores_only", lambda: False)
+    assert model.compile_properties("GPU") == {}
+
+
+def test_a_gpu_pipeline_on_efficiency_cores_skips_the_cache(monkeypatch, tmp_path):
+    monkeypatch.setattr(model, "efficiency_cores_only", lambda: True)
+    assert model.pipeline_properties("GPU", tmp_path) == {"COMPILATION_NUM_THREADS": "1"}
+    assert model.pipeline_properties("NPU", tmp_path) == {"CACHE_DIR": str(tmp_path)}
+    monkeypatch.setattr(model, "efficiency_cores_only", lambda: False)
+    assert model.pipeline_properties("GPU", tmp_path) == {"CACHE_DIR": str(tmp_path)}
