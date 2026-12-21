@@ -1,6 +1,6 @@
 # vinospeak-gui
 
-Desktop window for vinoSpeak (`Read`, `Separate`, and `Transcribe`). All
+Desktop window for vinoSpeak (`Read`, `Separate`, `Vocals`, and `Transcribe`). All
 inference and playback run through the `vinospeak` CLI.
 
 - **Read:** Search files with [vinoSearch](https://github.com/karanshukla/vinoSearch)
@@ -10,6 +10,10 @@ inference and playback run through the `vinospeak` CLI.
   audition with live **Solo** / **Mute** and level sliders via
   `vinospeak play --serve`, export stems or the mix, or send a stem to
   Transcribe.
+- **Vocals:** Split audio into vocals and instrumental with Mel-Band RoFormer
+  on the NPU (`separate --model mel_roformer`), with the same playback and
+  export as Separate. It keeps screamed or distorted vocals apart from the
+  guitars.
 - **Transcribe:** Transcribe polyphonic notes (`notes`) or monophonic pitch
   (`pitch`) over an optional region, inspect piano roll, note list, or guitar
   tab, audition `check` / `slow` clips, and export MIDI.

@@ -23,6 +23,7 @@ enum Tab {
     Files,
     Reading,
     Separate,
+    Vocals,
     Transcribe,
     Settings,
     About,
@@ -75,6 +76,7 @@ impl App {
                 (Tab::Files, "Files", true),
                 (Tab::Reading, "Reading", self.selected.is_some()),
                 (Tab::Separate, separate::TITLE, true),
+                (Tab::Vocals, separate::VOCALS_TITLE, true),
                 (Tab::Transcribe, transcribe::TITLE, true),
                 (Tab::Settings, settings::TITLE, true),
                 (Tab::About, vino_ui::about::TITLE, true),
@@ -94,6 +96,7 @@ impl App {
         match self.page {
             Page::Reader => Tab::Reading,
             Page::Separate => Tab::Separate,
+            Page::Vocals => Tab::Vocals,
             Page::Transcribe => Tab::Transcribe,
             Page::Settings => Tab::Settings,
             Page::About => Tab::About,
@@ -104,6 +107,7 @@ impl App {
         self.listing = tab == Tab::Files;
         match tab {
             Tab::Separate => self.page = Page::Separate,
+            Tab::Vocals => self.page = Page::Vocals,
             Tab::Transcribe => self.page = Page::Transcribe,
             Tab::Settings => self.open_settings(),
             Tab::About => self.open_about(),

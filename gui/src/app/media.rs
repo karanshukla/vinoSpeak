@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use vino_ui::eframe::egui;
 
-use super::{App, Page};
+use super::{App, separate};
 use crate::mpris::{Command, Media, Playing, Status};
 
 impl App {
@@ -29,7 +29,7 @@ impl App {
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space))
         {
             self.toggle_pause();
-        } else if self.page == Page::Separate
+        } else if separate::Kind::for_page(self.page).is_some()
             && self.separate.mixer.is_some()
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space))
         {
@@ -41,7 +41,7 @@ impl App {
         self.separate.mixer.is_some()
             && (self.separate.playing
                 || self.separate.position > 0.0
-                || self.page == Page::Separate)
+                || separate::Kind::for_page(self.page).is_some())
     }
 
     /// What the desktop's media controls show (pinned by

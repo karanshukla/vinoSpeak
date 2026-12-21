@@ -21,6 +21,8 @@ const STEM_ORDER: [&str; 6] = ["drums", "bass", "other", "vocals", "guitar", "pi
 pub enum StemModel {
     Four,
     Six,
+    /// Mel-Band RoFormer: vocals and instrumental.
+    Vocals,
 }
 
 impl StemModel {
@@ -28,6 +30,7 @@ impl StemModel {
         match self {
             StemModel::Four => "htdemucs",
             StemModel::Six => "htdemucs_6s",
+            StemModel::Vocals => "mel_roformer",
         }
     }
 }
