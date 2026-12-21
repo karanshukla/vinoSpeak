@@ -9,10 +9,13 @@ from __future__ import annotations
 import argparse
 import importlib.metadata
 import json
+import os
 import shutil
+import site
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from . import __version__, ovfetch, playback
 from .model import default_model_dir, model_is_ready, verify
@@ -34,6 +37,19 @@ def _distribution(name: str) -> str | None:
         return None
 
 
+def _pinned(dist: str) -> str | None:
+    """The exact version vinospeak's metadata requires of `dist`, if it pins one with `==`."""
+    try:
+        requires = importlib.metadata.requires("vinospeak") or []
+    except importlib.metadata.PackageNotFoundError:
+        return None
+    for requirement in requires:
+        name, pinned, version = requirement.partition("==")
+        if pinned and ";" not in version and name.strip().lower() == dist:
+            return version.strip()
+    return None
+
+
 def _packages() -> list[Result]:
     results = []
     for dist, needed_for in (
@@ -44,11 +60,100 @@ def _packages() -> list[Result]:
         ("huggingface-hub", "the one-time model download"),
     ):
         version = _distribution(dist)
+        pinned = _pinned(dist)
         if version is None:
             results.append(Result(FAIL, dist, f"missing, needed for {needed_for}"))
+        elif pinned is not None and version != pinned:
+            results.append(
+                Result(
+                    WARN,
+                    dist,
+                    f"{version}, but vinospeak {__version__} pins {pinned}; "
+                    "vinoWhisper and vinoPop on the same NPU expect the pinned release",
+                )
+            )
         else:
             results.append(Result(OK, dist, version))
     return results
+
+
+UV_TOOL_HINT = "prefer `uv tool install vinospeak`"
+
+
+def _environment(here: Path, prefix: Path, base_prefix: Path, user_site: Path) -> Result:
+    if prefix != base_prefix:
+        return Result(OK, "install", f"venv {prefix}")
+    if here.is_relative_to(user_site):
+        return Result(
+            WARN,
+            "install",
+            f"pip --user in {user_site}: every python3 script sees these packages and a "
+            f"distro Python upgrade orphans them; {UV_TOOL_HINT}",
+        )
+    return Result(WARN, "install", f"system Python {prefix}; {UV_TOOL_HINT}")
+
+
+def _shebang(script: Path) -> Path | None:
+    try:
+        with script.open("rb") as handle:
+            first = handle.readline(512)
+    except OSError:
+        return None
+    if not first.startswith(b"#!"):
+        return None
+    words = first[2:].decode(errors="replace").split()
+    return Path(words[0]) if words else None
+
+
+def _other_installs(
+    *,
+    here: Path,
+    prefix: Path,
+    executable: Path,
+    user_site: Path,
+    tool_venv: Path,
+    on_path: Path | None,
+) -> Result:
+    """Other copies of vinospeak, and a `vinospeak` on PATH that another Python runs
+    (pinned by `test_doctor.py::test_a_pip_user_copy_beside_a_uv_tool_venv_is_reported`)."""
+    others = []
+    if not here.is_relative_to(user_site) and any(user_site.glob("vinospeak-*.dist-info")):
+        others.append(f"pip --user copy in {user_site} (`pip uninstall --user vinospeak`)")
+    if prefix != tool_venv and tool_venv.is_dir():
+        others.append(f"uv tool venv {tool_venv} (`uv tool uninstall vinospeak`)")
+    interpreter = _shebang(on_path) if on_path is not None else None
+    if interpreter is not None and interpreter.parent != executable.parent:
+        others.append(
+            f"`vinospeak` on PATH is {on_path}, which runs {interpreter}, not {executable}"
+        )
+    if not others:
+        return Result(OK, "other installs", "none")
+    return Result(WARN, "other installs", "; ".join(others))
+
+
+def _uv_tool_dir() -> Path:
+    if configured := os.environ.get("UV_TOOL_DIR"):
+        return Path(configured)
+    data = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(data) / "uv" / "tools"
+
+
+def _installs() -> list[Result]:
+    here = Path(__file__).resolve().parent
+    user_site = Path(site.getusersitepackages()).resolve()
+    prefix = Path(sys.prefix)
+    on_path = shutil.which("vinospeak")
+    return [
+        _environment(here, prefix, Path(sys.base_prefix), user_site),
+        _other_installs(
+            here=here,
+            prefix=prefix,
+            executable=Path(sys.executable),
+            user_site=user_site,
+            tool_venv=_uv_tool_dir() / "vinospeak",
+            on_path=Path(on_path) if on_path else None,
+        ),
+    ]
 
 
 def _devices() -> list[Result]:
@@ -138,6 +243,7 @@ def collect() -> list[Result]:
         Result(OK, "vinospeak", __version__),
         Result(OK, "python", f"{py.major}.{py.minor}.{py.micro}"),
     ]
+    results += _installs()
     results += _packages()
     devices = _devices() if _distribution("openvino") else []
     results += devices

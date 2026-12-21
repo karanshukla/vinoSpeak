@@ -190,7 +190,10 @@ same cache. A custom `--model-dir` is never verified or deleted.
 ## Diagnostics
 
 Run `vinospeak-doctor` (`--json` for bug reports) to check OpenVINO devices,
-the selected audio player, and model hashes. If
+the selected audio player, and model hashes. It also warns when OpenVINO isn't
+the release vinoSpeak pins, when vinoSpeak runs from `pip install --user` or a
+system Python, and when another copy (a uv tool venv, a pip `--user` copy, or a
+`vinospeak` on `PATH` that a different Python runs) is installed beside it. If
 [ovfetch](https://github.com/karanshukla/ovfetch) is on `PATH`, it also checks
 NPU driver compatibility; if your distro driver lacks an NPU compiler,
 `ovfetch npu install` installs Intel's into `~/.local/lib/ovfetch-npu`.
