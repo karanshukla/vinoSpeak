@@ -20,6 +20,8 @@ pub(super) fn in_order<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> 
     if last.is_none_or(|last| (last - used).abs() > 0.5) {
         ui.data_mut(|data| data.insert_temp(id, used));
         ui.ctx().request_discard("controls changed width");
+        // The row around it settles a frame later.
+        ui.ctx().request_repaint();
     }
     shown.inner
 }
