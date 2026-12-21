@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from vino_speak import ovfetch
+from vino_speak import model, ovfetch
 
 
 @pytest.fixture(autouse=True)
@@ -9,6 +9,12 @@ def no_real_preload(monkeypatch):
     """A developer's ~/.local/lib/ovfetch-npu must not be dlopen()ed by a
     test; the preload tests reset this to None themselves."""
     monkeypatch.setattr(ovfetch, "_preloaded", [])
+
+
+@pytest.fixture(autouse=True)
+def p_cores_reachable(monkeypatch):
+    """Whether intel_lpmd has parked this machine's P-cores must not change a test."""
+    monkeypatch.setattr(model, "efficiency_cores_only", lambda p_cores=None: False)
 
 
 @pytest.fixture(autouse=True)

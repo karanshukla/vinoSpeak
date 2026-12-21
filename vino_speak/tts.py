@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import ovfetch, script, ssml, voices
 from .lexicon import Lexicon
-from .model import compile_cache_dir, default_model_dir, ensure_model
+from .model import default_model_dir, ensure_model, pipeline_properties
 from .playback import Speech, require_player
 from .text import speakable_end
 
@@ -159,9 +159,8 @@ class Synthesizer:
         self._lock = threading.Lock()
 
     def _pipeline_for(self, **properties: str) -> Any:
-        cache = str(compile_cache_dir())
         return self._genai.Text2SpeechPipeline(
-            self.model_dir, self.device, CACHE_DIR=cache, **properties
+            self.model_dir, self.device, **pipeline_properties(self.device), **properties
         )
 
     def _load(self) -> Any:

@@ -68,6 +68,48 @@ def compile_cache_dir() -> Path:
     return cache_dir() / "ov-cache"
 
 
+P_CORES = Path("/sys/devices/cpu_core/cpus")
+
+
+def _cpu_list(text: str) -> set[int]:
+    cpus: set[int] = set()
+    for part in text.strip().split(","):
+        if part:
+            first, _, last = part.partition("-")
+            cpus.update(range(int(first), int(last or first) + 1))
+    return cpus
+
+
+def efficiency_cores_only(p_cores: Path = P_CORES) -> bool:
+    """Whether this process may run on several CPUs of a hybrid chip, none of them a P-core."""
+    try:
+        performance = _cpu_list(p_cores.read_text())
+    except (OSError, ValueError):
+        return False
+    allowed = os.sched_getaffinity(0)
+    return len(allowed) > 1 and not allowed & performance
+
+
+def gpu_workaround(device: str) -> bool:
+    """A GPU compile, and a GPU kernel-cache load, segfault when the process may run only on
+    LP E-cores (openvinotoolkit/openvino#39088)
+    (pinned by `test_model.py::test_the_gpu_workaround_needs_a_gpu_and_no_p_core`)."""
+    return "GPU" in device.upper() and efficiency_cores_only()
+
+
+def compile_properties(device: str) -> dict[str, str]:
+    return {"COMPILATION_NUM_THREADS": "1"} if gpu_workaround(device) else {}
+
+
+def pipeline_properties(device: str) -> dict[str, str]:
+    """Kokoro's compile cache, except on the GPU with no P-core, where loading its kernels
+    from the cache crashed even on one thread; an LLM's blob loads fine
+    (pinned by `test_model.py::test_a_gpu_pipeline_on_efficiency_cores_skips_the_cache`)."""
+    if gpu_workaround(device):
+        return compile_properties(device)
+    return {"CACHE_DIR": str(compile_cache_dir())}
+
+
 # Shared while the default model downloads, exclusive while it is deleted
 # (pinned by `test_model.py::test_delete_cached_refuses_during_a_download`).
 _LOCK = ".lock"

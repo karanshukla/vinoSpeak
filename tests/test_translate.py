@@ -391,6 +391,14 @@ def test_smollm3_gets_the_npu_window_only_on_the_npu(fake_genai, device, npu):
     assert ("MAX_PROMPT_LEN" in pipe.properties) is npu
 
 
+def test_smollm3_on_the_gpu_without_a_p_core_keeps_its_cache_on_one_thread(fake_genai, monkeypatch):
+    monkeypatch.setattr(model, "efficiency_cores_only", lambda: True)
+    translate.SmolLM3("GPU")
+    [pipe] = FakeLLMPipeline.made
+    assert pipe.properties["COMPILATION_NUM_THREADS"] == "1"
+    assert pipe.properties["CACHE_DIR"] == str(translate.compile_cache_dir() / "GPU")
+
+
 def test_smollm3_asks_greedily_without_reasoning_and_says_when_it_was_cut(fake_genai):
     smol = translate.SmolLM3("CPU")
     answer, truncated = smol.generate("Translate.", "one two three", 3)
