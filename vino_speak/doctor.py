@@ -85,10 +85,10 @@ def _environment(here: Path, prefix: Path, base_prefix: Path, user_site: Path) -
         return Result(OK, "install", f"venv {prefix}")
     if here.is_relative_to(user_site):
         return Result(
-            WARN,
+            OK,
             "install",
-            f"pip --user in {user_site}: every python3 script sees these packages and a "
-            f"distro Python upgrade orphans them; {UV_TOOL_HINT}",
+            f"pip --user in {user_site} (how vinoPop's AI setup installs it); a distro "
+            "Python upgrade orphans it",
         )
     return Result(WARN, "install", f"system Python {prefix}; {UV_TOOL_HINT}")
 

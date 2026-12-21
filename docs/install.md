@@ -29,10 +29,10 @@ installs, or `vinospeak dev` for source checkouts. Run
 `vinospeak --delete-model` before `uv tool uninstall vinospeak` if you also want
 to remove the cached model.
 
-Don't also `pip install --user vinospeak`: both put `vinospeak` in
-`~/.local/bin`, so whichever installed last wins, and the pip copy lives in
-system Python's user site, where a distro Python upgrade orphans it.
-`vinospeak-doctor` warns about either copy and names the command that removes it.
+Keep one install. vinoPop's AI setup installs vinoSpeak with
+`pip install --user`, and that and `uv tool install` both put `vinospeak` in
+`~/.local/bin`, so whichever installed last wins. `vinospeak-doctor` warns when
+it finds both and names the command that removes one.
 
 ## From source
 

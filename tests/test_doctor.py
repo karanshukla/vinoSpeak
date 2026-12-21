@@ -209,11 +209,11 @@ def test_a_venv_install_is_ok(tmp_path):
     assert result.status == doctor.OK
 
 
-def test_a_pip_user_install_is_a_warning_pointing_at_uv(tmp_path):
+def test_a_pip_user_install_is_ok_since_vinopop_installs_that_way(tmp_path):
     user_site, _ = site_layout(tmp_path)
     result = doctor._environment(user_site / "vino_speak", Path("/usr"), Path("/usr"), user_site)
-    assert result.status == doctor.WARN
-    assert doctor.UV_TOOL_HINT in result.detail
+    assert result.status == doctor.OK
+    assert "vinoPop" in result.detail
 
 
 def write_script(path, interpreter):
