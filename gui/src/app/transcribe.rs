@@ -12,7 +12,7 @@ use vino_ui::icons::Icon;
 use vino_ui::theme;
 use vino_ui::widgets::{self, Button, Row, Tone};
 
-use super::{App, Page, Reply, save};
+use super::{App, Page, Reply, controls, save};
 use crate::music::{
     self, DetectedNote, MixerEvent, StemMixer, TranscribeMode, format_guitar_tab, format_note_time,
     parse_region,
@@ -263,7 +263,7 @@ impl App {
                     .help("Seconds or m:ss; leave blank for the whole file.")
                     .show(ui, |ui, _| {
                         ui.add_enabled_ui(!self.transcribe.running, |ui| {
-                            ui.horizontal(|ui| {
+                            controls::in_order(ui, |ui| {
                                 ui.spacing_mut().item_spacing.x = 8.0;
                                 ui.add(widgets::field(
                                     &mut self.transcribe.start_text,
@@ -313,7 +313,7 @@ impl App {
                 Row::new("Practice clip")
                     .help("Save a pitch-preserving slowed clip of this region (needs ffmpeg).")
                     .show(ui, |ui, _| {
-                        ui.horizontal(|ui| {
+                        controls::in_order(ui, |ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             ui.add_enabled_ui(!self.transcribe.slowing, |ui| {
                                 widgets::segmented(
@@ -352,7 +352,7 @@ impl App {
                 };
                 Row::new("Run").help(&run_help).show(ui, |ui, _| {
                     if self.transcribe.running {
-                        ui.horizontal(|ui| {
+                        controls::in_order(ui, |ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             widgets::spinner(ui);
                             if let Some((done, total)) = self.transcribe.progress
@@ -388,7 +388,7 @@ impl App {
                 let guitar_tab = format_guitar_tab(&self.transcribe.notes);
                 widgets::group(ui, |ui| {
                     Row::new("Detected notes").help(&summary).show(ui, |ui, _| {
-                        ui.horizontal(|ui| {
+                        controls::in_order(ui, |ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             let can_check = count > 0 && !self.transcribe.checking;
                             let check_label = if self.transcribe.checking {

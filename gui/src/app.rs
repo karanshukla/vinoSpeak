@@ -23,6 +23,7 @@ mod about;
 mod api;
 mod capture;
 mod choices;
+mod controls;
 mod files;
 mod header;
 mod lexicon;

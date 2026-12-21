@@ -12,7 +12,7 @@ use vino_ui::eframe::egui;
 use vino_ui::icons::Icon;
 use vino_ui::widgets::{self, Button, Row, Tone};
 
-use super::{App, Page, Reply, save};
+use super::{App, Page, Reply, controls, save};
 use crate::music::{
     self, MixerEvent, SeparateResult, StemMixer, StemModel, effective_gains, format_clock,
     parse_region,
@@ -288,7 +288,7 @@ impl App {
                     .help("Seconds or m:ss; leave blank for the whole file.")
                     .show(ui, |ui, _| {
                         ui.add_enabled_ui(!self.separate.running, |ui| {
-                            ui.horizontal(|ui| {
+                            controls::in_order(ui, |ui| {
                                 ui.spacing_mut().item_spacing.x = 8.0;
                                 ui.add(widgets::field(
                                     &mut self.separate.start_text,
@@ -319,7 +319,7 @@ impl App {
                 };
                 Row::new("Run").help(&run_help).show(ui, |ui, _| {
                     if self.separate.running {
-                        ui.horizontal(|ui| {
+                        controls::in_order(ui, |ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             widgets::spinner(ui);
                             if let Some((done, total)) = self.separate.progress
@@ -353,7 +353,7 @@ impl App {
                     let playing = self.separate.playing;
                     let clock = format!("{} / {}", format_clock(position), format_clock(duration));
                     Row::new("Playback").help(&clock).show(ui, |ui, _| {
-                        ui.horizontal(|ui| {
+                        controls::in_order(ui, |ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             let play_btn = if playing {
                                 Button::primary("Pause").icon(Icon::Pause).small()
@@ -387,37 +387,36 @@ impl App {
                     });
 
                     Row::new("Volume").show(ui, |ui, named| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            let silent = self.separate.muted || self.separate.volume_pct == 0;
-                            let mute_icon = if silent {
-                                Icon::VolumeOff
-                            } else {
-                                Icon::Speaker
-                            };
-                            let mute_label = if self.separate.muted {
-                                "Unmute stems"
-                            } else {
-                                "Mute stems"
-                            };
-                            if widgets::icon_button(
-                                ui,
-                                widgets::ButtonKind::Ghost,
-                                mute_icon,
-                                mute_label,
-                            )
-                            .clicked()
-                            {
-                                self.separate.muted = !self.separate.muted;
-                                volume_changed = true;
-                            }
-                            let prev = self.separate.volume_pct;
-                            widgets::slider(ui, named, &mut self.separate.volume_pct, 0..=100, "%");
-                            if self.separate.volume_pct != prev {
-                                self.separate.muted = false;
-                                volume_changed = true;
-                            }
-                        });
+                        // Right to left: the slider puts its number box at the row's end.
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let prev = self.separate.volume_pct;
+                        widgets::slider(ui, named, &mut self.separate.volume_pct, 0..=100, "%");
+                        if self.separate.volume_pct != prev {
+                            self.separate.muted = false;
+                            volume_changed = true;
+                        }
+                        let silent = self.separate.muted || self.separate.volume_pct == 0;
+                        let mute_icon = if silent {
+                            Icon::VolumeOff
+                        } else {
+                            Icon::Speaker
+                        };
+                        let mute_label = if self.separate.muted {
+                            "Unmute stems"
+                        } else {
+                            "Mute stems"
+                        };
+                        if widgets::icon_button(
+                            ui,
+                            widgets::ButtonKind::Ghost,
+                            mute_icon,
+                            mute_label,
+                        )
+                        .clicked()
+                        {
+                            self.separate.muted = !self.separate.muted;
+                            volume_changed = true;
+                        }
                     });
 
                     if duration > 0.0 {
@@ -448,7 +447,7 @@ impl App {
                         let mut gain_pct = (stem.gain * 100.0).round() as u8;
                         let prev_gain_pct = gain_pct;
                         Row::new(&label).help(&path_note).show(ui, |ui, _| {
-                            ui.horizontal(|ui| {
+                            controls::in_order(ui, |ui| {
                                 ui.spacing_mut().item_spacing.x = 6.0;
                                 let prev_w = ui.spacing().slider_width;
                                 ui.spacing_mut().slider_width = 72.0;

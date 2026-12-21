@@ -1927,6 +1927,50 @@ fn the_vocals_page_keeps_its_own_stems() {
 }
 
 #[test]
+fn controls_in_a_row_read_left_to_right() {
+    fn left(h: &Harness<'_, App>, label: &str) -> f32 {
+        h.query_all_by_label(label)
+            .next()
+            .unwrap_or_else(|| panic!("no {label}"))
+            .rect()
+            .left()
+    }
+    fn hint_left(h: &Harness<'_, App>, hint: &str) -> f32 {
+        h.query_all_by_role(Role::TextInput)
+            .find(|field| field.accesskit_node().placeholder() == Some(hint))
+            .unwrap_or_else(|| panic!("no {hint} field"))
+            .rect()
+            .left()
+    }
+    let scratch = Scratch::new();
+    let mut h = window_sized(&scratch, FakeIndex::default(), 1000.0);
+    h.get_by_role_and_label(Role::Tab, "Separate").click();
+    wait_for(&mut h, "Separate stems");
+    let song = scratch.file("song.mp3", "").path;
+    h.state_mut().set_separate_file(song);
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Separate stems")
+        .click();
+    wait_for(&mut h, "Drums");
+    h.run();
+    assert!(hint_left(&h, "Start") < hint_left(&h, "End"));
+    assert!(left(&h, "Play") < left(&h, "Loop"));
+    assert!(left(&h, "Loop") < left(&h, "Export mix…"));
+    assert!(left(&h, "Solo") < left(&h, "Export…"));
+    let volume = h
+        .query_all_by_role(Role::Slider)
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .expect("the volume slider");
+    assert!(left(&h, "Mute stems") < volume.rect().left());
+
+    h.get_by_role_and_label(Role::Tab, "Transcribe").click();
+    wait_for(&mut h, "Practice clip");
+    h.run();
+    assert!(hint_left(&h, "Start") < hint_left(&h, "End"));
+    assert!(left(&h, "0.5×") < left(&h, "Save slow clip…"));
+}
+
+#[test]
 fn a_file_dropped_during_a_separation_is_refused() {
     let scratch = Scratch::new();
     let mut h = window_sized(&scratch, FakeIndex::default(), 1000.0);
