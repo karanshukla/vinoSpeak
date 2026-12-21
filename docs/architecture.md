@@ -57,11 +57,10 @@ laptop (Core 5 320): while idle it parks the P-cores (CPUs 0-1) in
 
 `model.gpu_workaround()` is true for a GPU device when this process's affinity
 spans several CPUs and none is in `/sys/devices/cpu_core/cpus`. Then every GPU
-compile gets `COMPILATION_NUM_THREADS=1`, and the GenAI pipelines (Kokoro,
-translation) skip `CACHE_DIR`. Loading Kokoro's GPU kernel cache (`.cl_cache`;
-the model has dynamic shapes, so there's no compiled blob) crashed even on one
-thread, while htdemucs's static blob loads fine. With a P-core in reach nothing
-changes.
+compile gets `COMPILATION_NUM_THREADS=1`, and Kokoro also skips `CACHE_DIR`:
+loading its GPU kernel cache (`.cl_cache`) crashed even on one thread. The
+caches for SmolLM3 (translation) and htdemucs load fine on one thread, so they
+stay. With a P-core in reach nothing changes.
 
 Measured 2026-12-20, OpenVINO 2026.5.1, `taskset -c 2-5`:
 
@@ -70,6 +69,7 @@ Measured 2026-12-20, OpenVINO 2026.5.1, `taskset -c 2-5`:
 | htdemucs `split/mid.xml` on GPU | crashed 3 of 3 | 5 of 5 ok |
 | Kokoro on GPU | crashed 2 of 2 | 3 of 3 ok |
 | Kokoro on GPU, one thread, from `CACHE_DIR` | crashed 2 of 3 | (cache skipped) |
+| SmolLM3 on GPU (warm `CACHE_DIR` with the workaround) | segfault | 2 of 2 ok |
 
 The cost applies only while the P-cores are parked. One thread adds about 0.1 s
 to a cold htdemucs transformer compile (1.35 s to 1.49 s). Skipping the cache

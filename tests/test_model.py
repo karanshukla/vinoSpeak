@@ -314,9 +314,10 @@ def test_the_gpu_workaround_needs_a_gpu_and_no_p_core(monkeypatch):
     assert model.compile_properties("GPU") == {}
 
 
-def test_a_gpu_pipeline_on_efficiency_cores_skips_the_cache(monkeypatch, tmp_path):
+def test_a_gpu_pipeline_on_efficiency_cores_skips_the_cache(monkeypatch):
+    cache = {"CACHE_DIR": str(model.compile_cache_dir())}
     monkeypatch.setattr(model, "efficiency_cores_only", lambda: True)
-    assert model.pipeline_properties("GPU", tmp_path) == {"COMPILATION_NUM_THREADS": "1"}
-    assert model.pipeline_properties("NPU", tmp_path) == {"CACHE_DIR": str(tmp_path)}
+    assert model.pipeline_properties("GPU") == {"COMPILATION_NUM_THREADS": "1"}
+    assert model.pipeline_properties("NPU") == cache
     monkeypatch.setattr(model, "efficiency_cores_only", lambda: False)
-    assert model.pipeline_properties("GPU", tmp_path) == {"CACHE_DIR": str(tmp_path)}
+    assert model.pipeline_properties("GPU") == cache

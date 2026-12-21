@@ -101,12 +101,13 @@ def compile_properties(device: str) -> dict[str, str]:
     return {"COMPILATION_NUM_THREADS": "1"} if gpu_workaround(device) else {}
 
 
-def pipeline_properties(device: str, cache: Path | None = None) -> dict[str, str]:
-    """A GenAI pipeline's compile cache, except where loading GPU kernels from it would crash
+def pipeline_properties(device: str) -> dict[str, str]:
+    """Kokoro's compile cache, except on the GPU with no P-core, where loading its kernels
+    from the cache crashed even on one thread; an LLM's blob loads fine
     (pinned by `test_model.py::test_a_gpu_pipeline_on_efficiency_cores_skips_the_cache`)."""
     if gpu_workaround(device):
         return compile_properties(device)
-    return {"CACHE_DIR": str(cache or compile_cache_dir())}
+    return {"CACHE_DIR": str(compile_cache_dir())}
 
 
 # Shared while the default model downloads, exclusive while it is deleted
