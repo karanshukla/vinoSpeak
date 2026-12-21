@@ -1917,9 +1917,34 @@ fn the_vocals_page_keeps_its_own_stems() {
     assert!(!shows(&h, "Instrumental"));
     assert!(h.state().separate.result.is_none());
     assert!(h.state().other_separate.result.is_some());
+    assert_ne!(
+        h.state().separate.kind.track_ids(),
+        h.state().other_separate.kind.track_ids()
+    );
 
     h.get_by_role_and_label(Role::Tab, "Vocals").click();
     wait_for(&mut h, "Instrumental");
+}
+
+#[test]
+fn a_file_dropped_during_a_separation_is_refused() {
+    let scratch = Scratch::new();
+    let mut h = window_sized(&scratch, FakeIndex::default(), 1000.0);
+    h.get_by_role_and_label(Role::Tab, "Vocals").click();
+    wait_for(&mut h, "Separate vocals");
+    let song = scratch.file("song.mp3", "").path;
+    let other = scratch.file("other.mp3", "").path;
+    h.state_mut().set_separate_file(song.clone());
+
+    h.state_mut().separate.running = true;
+    h.state_mut().set_separate_file(other.clone());
+    assert_eq!(h.state().separate.file.as_ref(), Some(&song));
+    assert!(h.state().separate.error.is_some());
+
+    h.state_mut().separate.running = false;
+    h.state_mut().set_separate_file(other.clone());
+    assert_eq!(h.state().separate.file.as_ref(), Some(&other));
+    assert!(h.state().separate.error.is_none());
 }
 
 #[test]

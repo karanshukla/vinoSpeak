@@ -1,5 +1,5 @@
 //! A wide window's sidebar, as the other vinoPilot apps have one: the logo
-//! and name, the audio mode pages (Read, Separate, Transcribe), and Settings
+//! and name, the audio mode pages (Read, Separate, Vocals, Transcribe), and Settings
 //! and About at its foot. With vino-ui's own title bar its brand is a handle
 //! the window is dragged by.
 

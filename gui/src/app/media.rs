@@ -115,7 +115,7 @@ impl App {
             };
             return Playing {
                 status,
-                id: 100_000 + self.separate.generation,
+                id: self.separate.kind.track_ids() + self.separate.generation,
                 title,
                 voice,
                 length: Duration::from_secs_f64(self.separate.duration.max(0.0)),

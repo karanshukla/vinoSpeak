@@ -271,6 +271,23 @@ def test_a_single_install_is_ok(tmp_path):
     assert (result.status, result.detail) == (doctor.OK, "none")
 
 
+def test_an_install_reached_through_a_symlinked_home_is_not_a_second_one(tmp_path):
+    (tmp_path / "var" / "home").mkdir(parents=True)
+    (tmp_path / "home").symlink_to(tmp_path / "var" / "home")
+    user_site, tool_venv = site_layout(tmp_path / "home")
+    (tool_venv / "bin").mkdir(parents=True)
+    real_venv = tool_venv.resolve()
+    result = doctor._other_installs(
+        here=real_venv / "lib" / "vino_speak",
+        prefix=real_venv,
+        executable=real_venv / "bin" / "python",
+        user_site=user_site,
+        tool_venv=tool_venv,
+        on_path=write_script(tmp_path / "bin" / "vinospeak", tool_venv / "bin" / "python"),
+    )
+    assert (result.status, result.detail) == (doctor.OK, "none")
+
+
 def test_a_script_without_a_shebang_is_not_judged(tmp_path):
     script = tmp_path / "vinospeak"
     script.write_bytes(b"\x7fELF")

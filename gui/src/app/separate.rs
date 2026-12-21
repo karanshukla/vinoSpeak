@@ -74,7 +74,29 @@ impl Kind {
     fn loading(self) -> &'static str {
         match self {
             Kind::Stems => "Loading HTDemucs and separating…",
-            Kind::Vocals => "Loading Mel-Band RoFormer and separating…",
+            Kind::Vocals => {
+                "Loading Mel-Band RoFormer. The first run downloads and compiles it, \
+                 which takes several minutes…"
+            }
+        }
+    }
+
+    fn needs(self) -> &'static str {
+        match self {
+            Kind::Stems => "Requires vinospeak[music].",
+            Kind::Vocals => {
+                "Requires vinospeak[music]. The first run downloads a 913 MB model and \
+                 compiles it, which takes several minutes."
+            }
+        }
+    }
+
+    /// Where this page's media-control track ids start (pinned by
+    /// `app::tests::the_vocals_page_keeps_its_own_stems`).
+    pub(super) fn track_ids(self) -> u64 {
+        match self {
+            Kind::Stems => 100_000,
+            Kind::Vocals => 300_000,
         }
     }
 }
@@ -178,7 +200,14 @@ impl App {
         out
     }
 
+    /// Refused during a run, whose stems would show under the new file's name (pinned by
+    /// `app::tests::a_file_dropped_during_a_separation_is_refused`).
     pub(super) fn set_separate_file(&mut self, path: PathBuf) {
+        if self.separate.running {
+            self.separate.error =
+                Some("Wait for the separation to finish, or cancel it, to change files.".into());
+            return;
+        }
         if let Some(parent) = path.parent() {
             self.last_audio_dir = Some(parent.to_path_buf());
         }
@@ -286,7 +315,7 @@ impl App {
                 } else if let Some(status) = &self.separate.status {
                     status.clone()
                 } else {
-                    "Requires vinospeak[music].".to_owned()
+                    kind.needs().to_owned()
                 };
                 Row::new("Run").help(&run_help).show(ui, |ui, _| {
                     if self.separate.running {
@@ -529,6 +558,7 @@ impl App {
         self.separate.generation += 1;
         self.separate.running = false;
         self.separate.progress = None;
+        self.separate.error = None;
         self.separate.status = Some("Cancelled.".to_owned());
     }
 
@@ -601,6 +631,7 @@ impl App {
         self.separate.progress = None;
         match result {
             Ok(separated) => {
+                self.separate.error = None;
                 let count = separated.stems.len();
                 let inputs: Vec<(String, PathBuf)> = separated
                     .stems

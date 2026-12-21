@@ -220,7 +220,6 @@ pub struct App {
     api_state: api::ApiState,
     /// The window as a media player on the session bus, and what it is asked.
     media: Option<(crate::mpris::Media, mpsc::Receiver<crate::mpris::Command>)>,
-    /// Stem separation page state (`vinospeak separate` + `play --serve`).
     /// The shown separation page's state; `other_separate` is the other page's.
     separate: separate::SeparateState,
     other_separate: separate::SeparateState,

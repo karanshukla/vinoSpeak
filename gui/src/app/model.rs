@@ -51,14 +51,14 @@ impl Model {
             format!("Couldn't delete music models: {e}")
         } else if self.music_confirm {
             format!(
-                "Deletes {} (HTDemucs and Basic Pitch). Re-downloads on next use.",
+                "Deletes {} (HTDemucs, Mel-Band RoFormer and Basic Pitch). Re-downloads on next use.",
                 model_cache::size(bytes)
             )
         } else if bytes == 0 {
-            "Not downloaded. Downloaded on first Separate or Transcribe run.".to_owned()
+            "Not downloaded. Downloaded on first Separate, Vocals or Transcribe run.".to_owned()
         } else if busy {
             format!(
-                "{} on disk. Wait for Separate or Transcribe to finish before deleting.",
+                "{} on disk. Wait for Separate, Vocals or Transcribe to finish before deleting.",
                 model_cache::size(bytes)
             )
         } else {

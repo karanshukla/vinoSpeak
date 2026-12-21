@@ -119,10 +119,10 @@ def _other_installs(
     others = []
     if not here.is_relative_to(user_site) and any(user_site.glob("vinospeak-*.dist-info")):
         others.append(f"pip --user copy in {user_site} (`pip uninstall --user vinospeak`)")
-    if prefix != tool_venv and tool_venv.is_dir():
+    if tool_venv.is_dir() and prefix.resolve() != tool_venv.resolve():
         others.append(f"uv tool venv {tool_venv} (`uv tool uninstall vinospeak`)")
     interpreter = _shebang(on_path) if on_path is not None else None
-    if interpreter is not None and interpreter.parent != executable.parent:
+    if interpreter is not None and interpreter.parent.resolve() != executable.parent.resolve():
         others.append(
             f"`vinospeak` on PATH is {on_path}, which runs {interpreter}, not {executable}"
         )
