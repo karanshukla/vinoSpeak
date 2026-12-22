@@ -99,14 +99,20 @@ fn highlight(
     let p = theme::palette(ui.ctx());
     let painter = ui.painter();
     if chosen {
-        painter.set(background, egui::Shape::rect_filled(rect, 0.0, p.tint));
+        painter.set(
+            background,
+            egui::Shape::rect_filled(rect, theme::shape::SMALL, p.tint),
+        );
         let bar = egui::Rect::from_min_max(
             egui::pos2(rect.left() + 2.0, rect.top() + 6.0),
             egui::pos2(rect.left() + 5.0, rect.bottom() - 6.0),
         );
         painter.rect_filled(bar, 1.5, p.accent);
     } else if response.hovered() {
-        painter.set(background, egui::Shape::rect_filled(rect, 0.0, p.field));
+        painter.set(
+            background,
+            egui::Shape::rect_filled(rect, theme::shape::SMALL, p.field),
+        );
     }
     if !first {
         painter.hline(
@@ -118,7 +124,7 @@ fn highlight(
     if response.has_focus() {
         painter.rect_stroke(
             rect,
-            0.0,
+            theme::shape::SMALL,
             Stroke::new(2.0_f32, p.accent),
             egui::StrokeKind::Inside,
         );
