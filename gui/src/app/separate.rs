@@ -10,7 +10,7 @@ use std::sync::{Arc, mpsc};
 use vino_ui::a11y;
 use vino_ui::eframe::egui;
 use vino_ui::icons::Icon;
-use vino_ui::widgets::{self, Button, Row, Tone};
+use vino_ui::widgets::{self, Button, Row, Slider, Tone};
 
 use super::{App, Page, Reply, controls, save};
 use crate::music::{
@@ -449,17 +449,15 @@ impl App {
                         Row::new(&label).help(&path_note).show(ui, |ui, _| {
                             controls::in_order(ui, |ui| {
                                 ui.spacing_mut().item_spacing.x = 6.0;
-                                let prev_w = ui.spacing().slider_width;
-                                ui.spacing_mut().slider_width = 72.0;
-                                let slider = ui
-                                    .add(
-                                        egui::Slider::new(&mut gain_pct, 0..=100).show_value(false),
-                                    )
-                                    .on_hover_text(format!("{label} level: {gain_pct}%"));
-                                ui.ctx().accesskit_node_builder(slider.id, |node| {
-                                    node.set_label(format!("{label} level"));
-                                });
-                                ui.spacing_mut().slider_width = prev_w;
+                                let level = format!("{label} level");
+                                ui.add(
+                                    Slider::new(&mut gain_pct, 0..=100)
+                                        .name(&level)
+                                        .suffix("%")
+                                        .number(false)
+                                        .width(90.0),
+                                )
+                                .on_hover_text(format!("{level}: {gain_pct}%"));
                                 widgets::toggle_chip(ui, &mut stem.solo, "Solo", None);
                                 widgets::toggle_chip(ui, &mut stem.muted, "Mute", None);
                                 if ui.add(Button::secondary("Export…").small()).clicked() {

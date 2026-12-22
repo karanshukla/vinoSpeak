@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use vino_ui::a11y;
 use vino_ui::eframe::egui;
-use vino_ui::widgets::{self, Button};
+use vino_ui::widgets::{self, Button, MenuItem};
 
 use super::{App, Reply};
 use crate::speech::Event;
@@ -103,16 +103,14 @@ impl App {
                 |ui| {
                     ui.set_min_width(widgets::popup_width(ui.ctx(), 180.0));
                     for &(suffix, name) in &FORMATS {
-                        if ui
-                            .selectable_label(self.save_format == suffix, name)
-                            .clicked()
-                        {
+                        let chosen = self.save_format == suffix;
+                        if ui.add(MenuItem::new(name).checked(chosen)).clicked() {
                             self.save_format = suffix;
                             ui.close();
                         }
                     }
-                    ui.separator();
-                    ui.checkbox(&mut self.save_subtitles, "Include .srt subtitles");
+                    widgets::menu_rule(ui);
+                    widgets::checkbox(ui, &mut self.save_subtitles, "Include .srt subtitles");
                 },
             );
             let primary = if self.save_subtitles {

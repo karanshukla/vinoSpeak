@@ -7,8 +7,8 @@
 use vino_ui::a11y;
 use vino_ui::eframe::egui::{self, Color32, RichText, Sense, Stroke};
 use vino_ui::icons::Icon;
-use vino_ui::theme;
-use vino_ui::widgets;
+use vino_ui::theme::{self, shape};
+use vino_ui::{Slider, widgets};
 
 use super::App;
 use crate::search::Hit;
@@ -26,13 +26,6 @@ const SETTING_GAP: f32 = 12.0;
 /// The state and clock beside the button, wide enough for "Translating…" so
 /// the progress bar after it keeps its place as the state changes.
 const STATE_WIDTH: f32 = 150.0;
-
-/// The bar's track; the row it sits in is taller, so it is easy to grab.
-const TRACK_HEIGHT: f32 = 6.0;
-const SCRUB_HEIGHT: f32 = 20.0;
-const THUMB_RADIUS: f32 = 7.0;
-/// How far an arrow key moves the reading.
-const SCRUB_STEP: f32 = 0.05;
 
 /// A setting's heading and the picker drawn under it.
 type Setting = (&'static str, fn(&mut App, &mut egui::Ui));
@@ -68,9 +61,10 @@ pub(super) fn settings_per_row(width: f32) -> usize {
     }
 }
 
-/// A round button with a filled play triangle or stop square, named for a
-/// screen reader.
-fn round_button(
+/// A large button with a filled play triangle or stop square, named for a
+/// screen reader. Play is round and Stop is squarer; pressing either squares
+/// it further.
+fn play_button(
     ui: &mut egui::Ui,
     icon: Icon,
     name: &str,
@@ -100,7 +94,17 @@ fn round_button(
             fill
         };
         let painter = ui.painter();
-        painter.circle_filled(rect.center(), BUTTON_DIAMETER / 2.0, fade(fill));
+        let target = if response.is_pointer_button_down_on() && enabled {
+            shape::SMALL
+        } else if matches!(icon, Icon::Play) {
+            shape::full(BUTTON_DIAMETER)
+        } else {
+            shape::MEDIUM
+        };
+        let id = ui.scope_id().with("play corner");
+        let corner = theme::spring(ui.ctx(), id, target, theme::Spring::FAST_SPATIAL)
+            .clamp(0.0, shape::full(BUTTON_DIAMETER));
+        painter.rect_filled(rect, corner, fade(fill));
         let at = |x: f32, y: f32| {
             rect.center() + egui::vec2(x - GLYPH_CENTRE, y - GLYPH_CENTRE) * GLYPH_SCALE
         };
@@ -118,71 +122,33 @@ fn round_button(
         };
         painter.add(glyph);
         if response.has_focus() {
-            let ring = BUTTON_DIAMETER / 2.0 + 3.0;
-            painter.circle_stroke(rect.center(), ring, Stroke::new(2.0_f32, p.accent));
+            painter.rect_stroke(
+                rect.expand(3.0),
+                corner + 3.0,
+                Stroke::new(2.0_f32, p.accent),
+                egui::StrokeKind::Middle,
+            );
         }
     }
     response.on_hover_text(name)
-}
-
-/// Where on the bar the pointer is, 0 to 1.
-fn fraction_at(rect: egui::Rect, x: f32) -> f32 {
-    ((x - rect.left()) / rect.width()).clamp(0.0, 1.0)
 }
 
 /// How far through the reading playback is, as a bar to click or drag; where
 /// to read from once it is let go, or an arrow key moves it a step (pinned by
 /// `app::tests::scrubbing_reads_again_from_where_the_bar_was_let_go`).
 fn scrubber(ui: &mut egui::Ui, done: f32, width: f32) -> Option<f32> {
-    let p = theme::palette(ui.ctx());
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(width, SCRUB_HEIGHT), Sense::click_and_drag());
-    let pointer = response
-        .interact_pointer_pos()
-        .map(|at| fraction_at(rect, at.x));
-    let mut chosen = pointer.filter(|_| response.drag_stopped() || response.clicked());
-    if chosen.is_some() && !response.has_focus() {
-        response.request_focus();
-    }
-    if response.has_focus() {
-        let arrows = egui::EventFilter {
-            horizontal_arrows: true,
-            ..Default::default()
-        };
-        ui.memory_mut(|m| m.set_focus_lock_filter(response.id, arrows));
-        let (left, right) = ui.input(|i| {
-            (
-                i.key_pressed(egui::Key::ArrowLeft),
-                i.key_pressed(egui::Key::ArrowRight),
-            )
-        });
-        if left || right {
-            let step = if right { SCRUB_STEP } else { -SCRUB_STEP };
-            chosen = Some((done + step).clamp(0.0, 1.0));
-        }
-    }
-    let shown = pointer.filter(|_| response.dragged()).unwrap_or(done);
-    response.widget_info(|| egui::WidgetInfo::slider(true, f64::from(shown), "Position"));
-    if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
-        let track = egui::Rect::from_center_size(rect.center(), egui::vec2(width, TRACK_HEIGHT));
-        painter.rect_filled(track, TRACK_HEIGHT / 2.0, p.pressed);
-        let played =
-            egui::Rect::from_min_size(track.min, egui::vec2(track.width() * shown, TRACK_HEIGHT));
-        painter.rect_filled(played, TRACK_HEIGHT / 2.0, p.primary_fill);
-        if response.hovered() || response.dragged() || response.has_focus() {
-            let thumb = egui::pos2(track.left() + track.width() * shown, track.center().y);
-            painter.circle_filled(thumb, THUMB_RADIUS, p.primary_fill);
-            if response.has_focus() {
-                painter.circle_stroke(thumb, THUMB_RADIUS + 2.0, Stroke::new(2.0_f32, p.accent));
-            }
-        }
-    }
-    if response.hovered() || response.dragged() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    response.on_hover_text("Read from here");
-    chosen
+    let mut percent = done * 100.0;
+    let bar = Slider::new(&mut percent, 0.0..=100.0)
+        .name("Position")
+        .suffix("%")
+        .decimals(1)
+        .key_step(5.0)
+        .number(false)
+        .width(width);
+    let response = ui.add(bar).on_hover_text("Read from here");
+    let past_the_end =
+        response.has_focus() && done >= 1.0 && ui.input(|i| i.key_pressed(egui::Key::ArrowRight));
+    (widgets::let_go(&response) || past_the_end).then_some(percent / 100.0)
 }
 
 /// What the player says beside Stop: until the first audio, that it is
@@ -279,7 +245,7 @@ impl App {
 
     fn stop_button(&mut self, ui: &mut egui::Ui) {
         let p = theme::palette(ui.ctx());
-        if round_button(ui, Icon::Stop, "Stop", p.text, p.bg, true).clicked() {
+        if play_button(ui, Icon::Stop, "Stop", p.text, p.bg, true).clicked() {
             self.stop_reading();
         }
         let Some(reading) = self.reading.as_ref() else {
@@ -298,7 +264,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 if spinning {
-                    ui.add(egui::Spinner::new().size(13.0).color(p.muted));
+                    widgets::spinner(ui);
                 }
                 let shown = ui.label(RichText::new(state).family(theme::semibold()));
                 a11y::live(&shown);
@@ -311,7 +277,7 @@ impl App {
     fn read_aloud_button(&mut self, ui: &mut egui::Ui) {
         let p = theme::palette(ui.ctx());
         let readable = matches!(self.preview, Some(Ok(_))) && !self.model.deleting;
-        let button = round_button(
+        let button = play_button(
             ui,
             Icon::Play,
             "Read aloud",

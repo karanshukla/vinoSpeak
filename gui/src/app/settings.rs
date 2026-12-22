@@ -6,7 +6,7 @@
 use vino_ui::a11y;
 use vino_ui::eframe::egui;
 use vino_ui::theme;
-use vino_ui::widgets::{self, Button, ChipKind, Row, Tone};
+use vino_ui::widgets::{self, Button, ChipKind, Row, Slider, Tone};
 
 use super::{App, Page, save};
 use crate::outputs::Output;
@@ -126,15 +126,11 @@ impl App {
 
     /// How much of the blended voice is heard, in tenths; let go to apply.
     fn mix_slider(&mut self, ui: &mut egui::Ui) {
-        ui.spacing_mut().slider_width = SLIDER_WIDTH;
-        let mut mix = self.mix;
-        let slider = egui::Slider::new(&mut mix, 1..=crate::voices::MIX_TENTHS)
-            .show_value(false)
-            .step_by(1.0);
-        let shown = ui.add(slider);
-        ui.ctx()
-            .accesskit_node_builder(shown.id, |node| node.set_label("Mix"));
-        self.mix = mix;
+        let mix = Slider::new(&mut self.mix, 1..=crate::voices::MIX_TENTHS)
+            .name("Mix")
+            .number(false)
+            .width(SLIDER_WIDTH);
+        ui.add(mix);
     }
 
     /// Where speech plays.
