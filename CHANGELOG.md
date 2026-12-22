@@ -15,6 +15,10 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 - The window has a new look, through vino-user-interface 0.8.0: Material 3 Expressive shapes and spring motion. Under reduced motion nothing animates.
 - The scrubber, volume, voice mix and stem levels are all the same slider, with the same keys: arrows for a small step, Page Up and Page Down for a large one, Home and End for the ends.
 
+### Fixed
+
+- Sliders and the scrubber drag from where you grab them instead of jumping to the pointer, through vino-user-interface 0.8.1.
+
 ## [1.4.0] - 2026-12-21
 
 ### Added
