@@ -1,14 +1,16 @@
 # Contributing
 
+## Useful reports
+
 Please attach `vinospeak-doctor --json` to bug reports.
 
-## Setup
+## Development setup
 
 Tests do not require OpenVINO or an NPU:
 
 ```bash
 uv sync --locked --only-group dev
-.venv/bin/python -m pytest --cov
+.venv/bin/python -m pytest
 ```
 
 To install the full runtime and run synthesis locally:
@@ -18,15 +20,36 @@ uv sync
 uv run vinospeak "Hello." --device CPU --output hello.wav
 ```
 
-## Checks and conventions
+## Before pushing
 
 ```bash
 uv run poe check    # ruff, ruff format --check, mypy, pytest
 ```
 
-- Unit tests mock the pipeline, `openvino`, and `ovfetch` subprocess calls so they run without hardware. For hardware-only changes, note what you ran on a real device in the PR.
-- Prefer extracting, naming, or pinning a rule with a test pair before adding a comment ([docs/comment-style.md](docs/comment-style.md)). `tests/test_doc_links.py` and `gui/tests/doc_links.rs` verify test citations in CI. Longer design notes go in [docs/architecture.md](docs/architecture.md).
-- Use conventional commit prefixes (`feat:`, `fix:`, `docs:`, ...) for `git cliff`.
+If you changed `gui/`, also run this in that directory:
+
+```bash
+cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
+```
+
+## Guidelines
+
+- **Scope:** Keep each PR to one concern.
+- **Hardware-free tests:** Unit tests mock the pipeline, `openvino`, and `ovfetch` subprocess calls so they run without hardware. For hardware-only changes, note what you ran on a real device in the PR.
+- **Comments:** Prefer extracting, naming, or pinning a rule with a test pair before adding a comment ([docs/comment-style.md](docs/comment-style.md)). `tests/test_doc_links.py` and `gui/tests/doc_links.rs` verify test citations in CI. Longer design notes go in [docs/architecture.md](docs/architecture.md).
+- **Commits:** Use Conventional Commits (`feat:`, `fix:`, `docs:`, etc.); `CHANGELOG.md` is generated with `git cliff`.
+
+## LLM contributions
+
+LLM contributions are welcome. Please follow these practices:
+
+- **Keep changes small and specific.** One tightly scoped change per PR. Don't lump in multiple fixes unless they depend on each other.
+- **Own all your code.** Be ready to explain it, take feedback and make changes.
+- **Write simply.** PR descriptions and commit messages should be short and easy to understand. Technical details belong in self-documenting code.
+- **Say when you're unsure.** Open a draft PR, and an issue that references it if you want to discuss the approach. Proofs of concept are welcome, but don't expect a quick merge.
+- **Ask before introducing anything new.** New standards, architectures, languages and libraries need the maintainer's approval first. Open an issue to discuss them.
+- **Refactor safely.** Smaller refactors are welcome if they make the code cleaner and better structured (SOLID principles). Add tests that cover the current behaviour first.
+- **Always state your testing hardware and setup:** CPU/NPU/GPU, distro, desktop, and the voice and language you used. If you couldn't test something, say so.
 
 ## Releasing
 
