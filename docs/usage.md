@@ -121,10 +121,13 @@ language (`af_heart+af_bella` mixes equally). In the GUI, configure blends under
 
 ```bash
 vinospeak "Guten Tag." --voice dm_martin     # or df_victoria
+vinospeak --download-voice dm_martin         # download it now, for later
+vinospeak --delete-voice dm_martin           # remove it and its compiled copy
 ```
 
 Each German voice is a model of its own (166 MB), downloaded the first time you
-use it. German needs one of these two voices, they speak only German, and they
+use it. The desktop window downloads and deletes them in **Settings → German
+voices**, and lists a voice once it is downloaded. German needs one of these two voices, they speak only German, and they
 can't be blended. `--model-dir` applies to Kokoro's other voices only.
 
 ## vinoWhisper sessions
@@ -198,7 +201,7 @@ Kokoro, the German voices and OpenVINO's compile cache live in `~/.cache/vinospe
 
 ```bash
 vinospeak --model-status    # show cached files and disk usage
-vinospeak --delete-model    # remove the models and compile cache
+vinospeak --delete-model    # remove Kokoro, the German voices and the compile cache
 ```
 
 Deleting the model also affects vinoPop's read-aloud feature, which shares the

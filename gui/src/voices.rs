@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use crate::model_cache;
+use crate::{german, model_cache};
 
 /// A Kokoro voice. Its id says the rest: `af_heart` is an American English
 /// (a) female (f) voice called Heart.
@@ -29,11 +29,6 @@ const ACCENTS: &[(char, &str, &str)] = &[
     ('i', "Italian", "it"),
     ('p', "Brazilian Portuguese", "pt-br"),
 ];
-
-/// vinospeak's German voices, each a model it downloads at its first use, so
-/// they aren't among the downloaded model's files (pinned by
-/// `voices::tests::german_voices_are_offered_beside_the_downloaded_models`).
-const GERMAN: &[&str] = &["df_victoria", "dm_martin"];
 
 pub fn voice(id: &str) -> Option<Voice> {
     let mut letters = id.chars();
@@ -96,7 +91,9 @@ pub fn voices() -> Vec<Voice> {
     voices_in(model_cache::dir().as_deref())
 }
 
-/// The voices in the model under `cache`, or Heart alone when there's none yet.
+/// The voices in the model under `cache`, or Heart when there's no model yet,
+/// and the German ones downloaded beside it (pinned by
+/// `voices::tests::a_german_voice_is_offered_once_it_is_downloaded`).
 pub fn voices_in(cache: Option<&Path>) -> Vec<Voice> {
     let mut voices: Vec<Voice> = cache
         .and_then(|c| std::fs::read_dir(c.join(model_cache::MODEL_DIR).join("voices")).ok())
@@ -108,9 +105,11 @@ pub fn voices_in(cache: Option<&Path>) -> Vec<Voice> {
         })
         .collect();
     if voices.is_empty() {
-        return voice("af_heart").into_iter().collect();
+        voices.extend(voice("af_heart"));
     }
-    voices.extend(GERMAN.iter().filter_map(|id| voice(id)));
+    let downloaded = |id: &str| cache.is_some_and(|c| german::downloaded(c, id));
+    let german = german::VOICES.iter().map(|(id, _)| *id);
+    voices.extend(german.filter(|id| downloaded(id)).filter_map(voice));
     let rank = |v: &Voice| ACCENTS.iter().position(|a| a.1 == v.accent);
     voices.sort_by(|a, b| (rank(a), a.gender, &a.name).cmp(&(rank(b), b.gender, &b.name)));
     voices
@@ -159,15 +158,23 @@ mod tests {
     }
 
     #[test]
-    fn german_voices_are_offered_beside_the_downloaded_models() {
+    fn a_german_voice_is_offered_once_it_is_downloaded() {
         let cache = std::env::temp_dir().join(format!("vinospeak-german-{}", std::process::id()));
+        let ids = || -> Vec<String> {
+            let found = voices_in(Some(&cache)).into_iter();
+            found.map(|v| v.id).collect()
+        };
+        assert_eq!(ids(), ["af_heart"]);
+        let martin = german::dir(&cache, "dm_martin");
+        std::fs::create_dir_all(&martin).unwrap();
+        std::fs::write(martin.join(".vinospeak-verified"), "").unwrap();
+        assert_eq!(ids(), ["af_heart", "dm_martin"]);
         let voices_dir = cache.join(model_cache::MODEL_DIR).join("voices");
         std::fs::create_dir_all(&voices_dir).unwrap();
         for id in ["af_heart", "ef_dora"] {
             std::fs::write(voices_dir.join(format!("{id}.bin")), "").unwrap();
         }
-        let ids: Vec<_> = voices_in(Some(&cache)).into_iter().map(|v| v.id).collect();
+        assert_eq!(ids(), ["af_heart", "dm_martin", "ef_dora"]);
         std::fs::remove_dir_all(&cache).unwrap();
-        assert_eq!(ids, ["af_heart", "df_victoria", "dm_martin", "ef_dora"]);
     }
 }

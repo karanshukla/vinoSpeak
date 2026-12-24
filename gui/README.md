@@ -93,6 +93,10 @@ loads the translation model on demand and unloads it after inactivity.
 
 ## Model management
 
+**Settings → German voices** downloads and deletes Victoria and Martin
+(`vinospeak --download-voice` and `--delete-voice`), 166 MB each. The Voice picker
+lists the ones downloaded; **Get German voices…** at its end opens that group.
+
 **Settings → Model** shows disk usage for the Kokoro cache and music models and
 provides delete buttons (`vinospeak --delete-model` for Kokoro, stopping active
 readings and the worker first). The next run re-downloads as needed.

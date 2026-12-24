@@ -10,6 +10,7 @@ from pathlib import Path
 from . import (
     __version__,
     api_server,
+    german,
     lexicon,
     model,
     readable,
@@ -128,6 +129,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Delete the translation model cache (keeps copies used by vinoWhisper).",
     )
     parser.add_argument(
+        "--download-voice",
+        choices=german.VOICES,
+        help="Download a German voice now instead of at its first use.",
+    )
+    parser.add_argument(
+        "--delete-voice",
+        choices=german.VOICES,
+        help="Delete a downloaded German voice and its compiled copy.",
+    )
+    parser.add_argument(
         "--list-voices", action="store_true", help="List available voices and their languages."
     )
     parser.add_argument(
@@ -213,6 +224,36 @@ def translation_model(parser: argparse.ArgumentParser, arguments: argparse.Names
     except (OSError, RuntimeError) as error:
         parser.error(str(error))
     print(f"Downloaded. Read in another language with --translate {', '.join(translate.TARGETS)}")
+
+
+def announce_voice_download(voice: str) -> None:
+    print(
+        f"Downloading the German voice {voice} ({size(german.download_bytes(voice))}) "
+        f"into {german.model_dir(voice)}",
+        file=sys.stderr,
+    )
+
+
+def german_voice(parser: argparse.ArgumentParser, arguments: argparse.Namespace) -> None:
+    """--download-voice or --delete-voice, alone."""
+    if arguments.text is not None or arguments.file is not None:
+        parser.error("--download-voice and --delete-voice take no text")
+    if arguments.download_voice and arguments.delete_voice:
+        parser.error("give --download-voice or --delete-voice, not both")
+    try:
+        if voice := arguments.delete_voice:
+            freed = german.delete(voice)
+            print(f"Deleted {voice} ({size(freed)})." if freed else "Nothing to delete.")
+            return
+        voice = arguments.download_voice
+        if german.is_downloaded(voice):
+            print(f"{voice} is already in {german.model_dir(voice)}")
+            return
+        announce_voice_download(voice)
+        german.ensure_voice(voice)
+    except (OSError, RuntimeError) as error:
+        parser.error(str(error))
+    print(f"Downloaded {voice}.")
 
 
 def list_voices() -> None:
@@ -422,6 +463,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     if arguments.download_translation_model or arguments.delete_translation_model:
         translation_model(parser, arguments)
         return
+    if arguments.download_voice or arguments.delete_voice:
+        german_voice(parser, arguments)
+        return
     if arguments.model_status or arguments.delete_model:
         manage_model(parser, arguments)
         return
@@ -444,6 +488,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     if arguments.print_text:
         print_text(parser, arguments, text, respellings)
         return
+    if arguments.voice in german.VOICES and not german.is_downloaded(arguments.voice):
+        announce_voice_download(arguments.voice)
     play_or_save(parser, arguments, text, respellings)
 
 

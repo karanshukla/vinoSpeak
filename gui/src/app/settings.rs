@@ -1,7 +1,7 @@
 //! The Settings page, at the sidebar's foot above About: what is set once
-//! rather than per reading. The voice blended in and how much, where speech
-//! plays, how Save as… saves, Pronunciations, Translation, the Speech API and
-//! the voice model. The player keeps Translate, Voice, Speed and Save as….
+//! rather than per reading. The voice blended in and how much, the German
+//! voices, where speech plays, how Save as… saves, Pronunciations, Translation,
+//! the Speech API and the voice model. The player keeps Translate, Voice, Speed and Save as….
 
 use vino_ui::a11y;
 use vino_ui::eframe::egui;
@@ -41,6 +41,7 @@ impl App {
                 a11y::heading(&title, TITLE, 2);
             }
             self.voice_rows(ui);
+            self.german_rows(ui);
             self.playback_rows(ui);
             self.saving_rows(ui);
             self.lexicon_rows(ui);

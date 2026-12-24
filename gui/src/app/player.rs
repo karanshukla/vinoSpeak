@@ -151,6 +151,8 @@ fn scrubber(ui: &mut egui::Ui, done: f32, width: f32) -> Option<f32> {
     (widgets::let_go(&response) || past_the_end).then_some(percent / 100.0)
 }
 
+const GET_GERMAN: &str = "Get German voices…";
+
 /// What the player says beside Stop: until the first audio, that it is
 /// starting or translating, since loading and translating take seconds
 /// (pinned by `app::tests::the_player_says_it_is_starting_until_the_first_audio`).
@@ -295,11 +297,15 @@ impl App {
 
     /// Voices by name, under a heading per accent; with a Translate language,
     /// only the voices that speak it (pinned by
-    /// `app::tests::translating_offers_only_voices_of_that_language`).
+    /// `app::tests::translating_offers_only_voices_of_that_language`). German
+    /// voices not downloaded yet lead to Settings (pinned by
+    /// `app::tests::the_picker_leads_to_the_german_voices_until_both_are_there`).
     fn voice_picker(&mut self, ui: &mut egui::Ui) {
         let language = self.translate_to.map(|t| t.language);
         let p = theme::palette(ui.ctx());
         let chosen = self.voice.clone();
+        let offer_german = language.is_none() && !self.german.all_downloaded();
+        let mut get_german = false;
         {
             let label = match &self.blend {
                 Some(blend) => format!("{} + {}", chosen.name, blend.name),
@@ -323,6 +329,10 @@ impl App {
                     let label = format!("{}  ·  {}", voice.name, voice.gender);
                     ui.selectable_value(&mut self.voice, voice.clone(), label);
                 }
+                if offer_german {
+                    ui.add_space(4.0);
+                    get_german = ui.selectable_label(false, GET_GERMAN).clicked();
+                }
             });
             ui.ctx()
                 .accesskit_node_builder(shown.response.id, |node| node.set_label("Voice"));
@@ -330,6 +340,9 @@ impl App {
                 "{}, {} ({})",
                 chosen.accent, chosen.gender, chosen.id
             ));
+        }
+        if get_german {
+            self.open_settings();
         }
     }
 }

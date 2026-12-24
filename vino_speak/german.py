@@ -74,6 +74,20 @@ def pins_path(voice: str) -> Path:
     return Path(__file__).resolve().parent / f"german_{voice.partition('_')[2]}_pins.json"
 
 
+def download_bytes(voice: str) -> int:
+    return sum(int(pin["size"]) for pin in model.load_pins(pins_path(voice)).files.values())
+
+
+def is_downloaded(voice: str) -> bool:
+    """Whether the pinned voice finished downloading and was verified."""
+    return model.is_stamped(model_dir(voice), model.load_pins(pins_path(voice)))
+
+
+def delete(voice: str) -> int:
+    """Delete the voice and its compiled copy; the bytes freed."""
+    return model.delete_directory(model_dir(voice))
+
+
 def ensure_voice(voice: str) -> Path:
     directory = model_dir(voice)
     pins = model.load_pins(pins_path(voice))
@@ -194,7 +208,7 @@ class GermanVoice:
         self._phonemizer = phonemizer
         try:
             compiled = openvino.Core().compile_model(
-                str(directory / "kokoro-e2e.onnx"), device, compile_config(device)
+                str(directory / "kokoro-e2e.onnx"), device, compile_config(device, directory)
             )
         except RuntimeError as error:
             raise RuntimeError(
@@ -243,7 +257,12 @@ class GermanVoice:
         return join(self._speak(self._phonemizer(text), speed, limit))
 
 
-def compile_config(device: str) -> dict[str, str]:
-    """The GPU rounds to fp16 unless told not to, as GenAI tells it for Kokoro."""
+def compile_config(device: str, directory: Path) -> dict[str, str]:
+    """The GPU rounds to fp16 unless told not to, as GenAI tells it for Kokoro. The
+    compiled copy is kept with its voice, so deleting the voice takes it along (pinned by
+    `test_german.py::test_deleting_a_voice_takes_its_compiled_copy_and_leaves_the_other`)."""
     precision = {"INFERENCE_PRECISION_HINT": "f32"} if "GPU" in device.upper() else {}
-    return {**precision, **model.pipeline_properties(device)}
+    properties = model.pipeline_properties(device)
+    if "CACHE_DIR" in properties:
+        properties["CACHE_DIR"] = str(directory / "ov-cache")
+    return {**precision, **properties}

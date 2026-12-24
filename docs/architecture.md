@@ -135,8 +135,9 @@ reads without converting.
 
 On the linuxlab VM's CPU (2026-12-24, one thread, other work running), Whisper
 small misheard 1 word of 104 for each voice, and 6 for Piper's Thorsten. A second of speech took about 4.5 s
-to make, against 2 to 4 s for Kokoro's English. The compiled copy in `ov-cache/`
-is about 340 MB a voice there.
+to make, against 2 to 4 s for Kokoro's English. The compiled copy is
+about 340 MB a voice there. It sits in the voice's own folder, so
+`--delete-voice` removes it too.
 
 Models considered for German (#85), 2026-12-24:
 

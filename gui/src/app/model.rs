@@ -12,6 +12,8 @@ pub(super) struct Model {
     /// Bytes on disk, the model and its compiled copy; None until Settings shows.
     pub(super) bytes: Option<u64>,
     pub(super) confirm: bool,
+    /// German voices are on disk, and go with it.
+    pub(super) german: bool,
     pub(super) deleting: bool,
     /// Why the last delete failed.
     pub(super) error: Option<String>,
@@ -29,6 +31,11 @@ impl Model {
     pub(super) fn help(&self, bytes: u64, reading: bool) -> String {
         if let Some(e) = &self.error {
             format!("Couldn't delete model: {e}")
+        } else if self.confirm && self.german {
+            format!(
+                "Deletes {} with the German voices (Kokoro is shared with vinoPop). Kokoro re-downloads (~160 MB) on next read.",
+                model_cache::size(bytes)
+            )
         } else if self.confirm {
             format!(
                 "Deletes {} (shared with vinoPop). Re-downloads ~160 MB on next read.",
@@ -73,14 +80,17 @@ impl App {
         let total = self.cache.as_deref().map_or(0, model_cache::disk_usage);
         self.model.music_bytes = Some(music);
         self.model.bytes = Some(total.saturating_sub(music));
+        self.refresh_german();
+        self.model.german = self.german.any_downloaded();
     }
 
     /// The voices in the model as it is now: Heart alone once it's deleted,
     /// all of them once it's downloaded again.
-    fn refresh_voices(&mut self) {
+    pub(super) fn refresh_voices(&mut self) {
         self.voices = voices::voices_in(self.cache.as_deref());
         if !self.voices.contains(&self.voice) {
-            self.voice = self.voices[0].clone();
+            let default = self.voices.iter().find(|v| v.id == super::DEFAULT_VOICE);
+            self.voice = default.unwrap_or(&self.voices[0]).clone();
         }
         if self
             .blend
@@ -94,7 +104,8 @@ impl App {
     /// The worker is ready, and its load may have been the first download.
     pub(super) fn model_may_have_been_downloaded(&mut self) {
         self.refresh_model();
-        let only_the_fallback_voice = self.voices.len() <= 1;
+        let kokoro = self.voices.iter().filter(|v| v.blends()).count();
+        let only_the_fallback_voice = kokoro <= 1;
         if only_the_fallback_voice {
             self.refresh_voices();
         }
@@ -178,6 +189,20 @@ mod tests {
         assert_eq!(
             model.help(ON_DISK, false),
             "Deletes 163 MB (shared with vinoPop). Re-downloads ~160 MB on next read."
+        );
+    }
+
+    #[test]
+    fn confirming_with_german_voices_says_they_go_too() {
+        let model = Model {
+            confirm: true,
+            german: true,
+            ..Model::default()
+        };
+        assert!(
+            model
+                .help(ON_DISK, false)
+                .starts_with("Deletes 163 MB with the German voices")
         );
     }
 

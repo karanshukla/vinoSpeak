@@ -3,28 +3,16 @@
 //! a button that leads to that row. Nothing is downloaded or loaded until asked for:
 //! the model loads in the worker at the first translated reading.
 
-use std::time::Duration;
-
 use vino_ui::a11y;
 use vino_ui::eframe::egui::{self, RichText};
 use vino_ui::theme;
-use vino_ui::widgets::{self, Button, ChipKind, Row, Tone};
+use vino_ui::widgets::{self, Button, Row, Tone};
 
+use super::download::{Controls, PROGRESS_EVERY, Pressed, Step};
 use super::{App, Reply};
 use crate::model_cache;
 use crate::translation::{self, Target};
 
-/// What the row is asking to be confirmed, or doing.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum Step {
-    ConfirmDownload,
-    Downloading,
-    ConfirmDelete,
-    Deleting,
-}
-
-/// How often a download's progress is read off the disk.
-const PROGRESS_EVERY: Duration = Duration::from_millis(500);
 /// What the picker calls reading the file as it is.
 pub(super) const UNTRANSLATED: &str = "Don't translate";
 
@@ -104,60 +92,36 @@ impl App {
             row = row.tone(Tone::Error);
         }
         let reading = self.reading.is_some();
-        let mut start = None;
+        let mut pressed = None;
         widgets::group_label(ui, "Translation");
         widgets::group(ui, |ui| {
-            row.show(ui, |ui, _| match self.translation.step {
-                Some(Step::Downloading) => {
-                    a11y::live(&widgets::chip(ui, ChipKind::Neutral, "Downloading…"));
+            row.show(ui, |ui, _| {
+                if self.translation.shared && self.translation.step.is_none() {
+                    return;
                 }
-                Some(Step::Deleting) => {
-                    a11y::live(&widgets::chip(ui, ChipKind::Neutral, "Deleting…"));
+                pressed = Controls {
+                    step: self.translation.step,
+                    downloaded: self.translation.downloaded,
+                    reading,
+                    download_label: "Download…",
+                    delete_label: "Delete translation model",
+                    confirm_delete: "Delete model",
                 }
-                Some(Step::ConfirmDownload) => {
-                    if ui.add(Button::primary("Download").small()).clicked() {
-                        start = Some(Step::Downloading);
-                    }
-                    if ui.add(Button::ghost("Cancel").small()).clicked() {
-                        self.translation.step = None;
-                    }
-                }
-                Some(Step::ConfirmDelete) => {
-                    if ui
-                        .add(Button::destructive("Delete model").small())
-                        .clicked()
-                    {
-                        start = Some(Step::Deleting);
-                    }
-                    if ui.add(Button::ghost("Cancel").small()).clicked() {
-                        self.translation.step = None;
-                    }
-                }
-                None if self.translation.shared => {}
-                None if self.translation.downloaded => {
-                    let shown = ui.add_enabled(!reading, Button::secondary("Delete…"));
-                    ui.ctx().accesskit_node_builder(shown.id, |node| {
-                        node.set_label("Delete translation model");
-                    });
-                    if shown.clicked() {
-                        self.translation.step = Some(Step::ConfirmDelete);
-                        self.translation.error = None;
-                    }
-                }
-                None => {
-                    if ui.add(Button::tonal("Download…")).clicked() {
-                        self.translation.step = Some(Step::ConfirmDownload);
-                        self.translation.error = None;
-                    }
-                }
+                .show(ui);
             });
         });
+        match pressed {
+            Some(Pressed::Ask(step)) => {
+                self.translation.step = Some(step);
+                self.translation.error = None;
+            }
+            Some(Pressed::Cancel) => self.translation.step = None,
+            Some(Pressed::Start(step)) => self.run_translation_step(ui.ctx(), step),
+            None => {}
+        }
         if let Some(said) = &self.translation.said {
             ui.add_space(8.0);
             a11y::live(&widgets::small(ui, said));
-        }
-        if let Some(step) = start {
-            self.run_translation_step(ui.ctx(), step);
         }
     }
 

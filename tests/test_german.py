@@ -1,4 +1,6 @@
+import fcntl
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -201,3 +203,39 @@ def test_a_cut_between_words_loses_its_silence_and_one_after_a_comma_keeps_it():
 def test_a_silent_part_joins_whole():
     silent = np.zeros(100, np.float32)
     assert german.join([("ab", silent), ("cd", silent)]).size == 200
+
+
+def test_the_window_knows_the_voices_their_folders_and_sizes():
+    shared = json.loads((Path(__file__).parent / "fixtures/shared_with_window.json").read_text())
+    table = shared["german"]
+    assert table["download_bytes"] == {v: german.download_bytes(v) for v in german.VOICES}
+    assert table["dir_prefix"] == model.GERMAN_DIR_PREFIX
+    assert table["stamp"] == model.STAMP
+
+
+def test_a_voice_is_downloaded_only_once_it_is_verified(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    directory = german.model_dir("dm_martin")
+    directory.mkdir(parents=True)
+    assert not german.is_downloaded("dm_martin")
+    model._stamp(directory, model.load_pins(german.pins_path("dm_martin")))
+    assert german.is_downloaded("dm_martin")
+
+
+def test_deleting_a_voice_takes_its_compiled_copy_and_leaves_the_other(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    martin, victoria = (german.model_dir(v) for v in ("dm_martin", "df_victoria"))
+    for directory in (martin, victoria):
+        compiled = Path(german.compile_config("CPU", directory)["CACHE_DIR"])
+        compiled.mkdir(parents=True)
+        (compiled / "x.blob").write_bytes(b"x" * 7)
+    assert german.delete("dm_martin") == 7
+    assert not martin.exists() and (victoria / "ov-cache/x.blob").exists()
+    assert german.delete("dm_martin") == 0
+
+
+def test_a_voice_is_not_deleted_during_a_download(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    german.model_dir("dm_martin").mkdir(parents=True)
+    with model._locked(fcntl.LOCK_SH), pytest.raises(model.ModelBusyError):
+        german.delete("dm_martin")

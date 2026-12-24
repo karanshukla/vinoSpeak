@@ -167,6 +167,21 @@ def delete_cached() -> int:
     return sum(found.values())
 
 
+def delete_directory(directory: Path) -> int:
+    """Delete one downloaded model's directory in the cache; the bytes freed."""
+    if not directory.is_dir():
+        return 0
+    try:
+        with _locked(fcntl.LOCK_EX | fcntl.LOCK_NB):
+            freed = disk_usage(directory)
+            shutil.rmtree(directory)
+    except BlockingIOError:
+        raise ModelBusyError(
+            "A model is downloading; delete it once the download has finished."
+        ) from None
+    return freed
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:

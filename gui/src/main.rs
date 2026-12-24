@@ -3,6 +3,7 @@
 
 mod api;
 mod app;
+mod german;
 mod lexicon;
 mod model_cache;
 mod mpris;
