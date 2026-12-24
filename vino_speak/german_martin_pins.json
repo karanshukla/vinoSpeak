@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "generated_by": "scripts/update_pins.py, generated data, do not edit by hand",
+  "model_id": "soniqo/Kokoro-82M-German-Martin-ONNX",
+  "revision": "16ce80c5c821f84af595850479128a969a95b142",
+  "recorded": "2026-12-24",
+  "files": {
+    "kokoro-e2e.onnx": {
+      "sha256": "3248f68ae2f9bef82c5e40773b97d10a4d3c87c4ed6c8c07ecb298566c6f6a58",
+      "size": 3643581
+    },
+    "kokoro-e2e.onnx.data": {
+      "sha256": "8496548df32c5a770d39d6ac3dcd9c3bb4e1914ec109f306fa30711f939160ce",
+      "size": 162013184
+    },
+    "vocab_index.json": {
+      "sha256": "085b753f40080164896d7cb04355222c3e3118391014355bb28e8d06ece62e0a",
+      "size": 1842
+    },
+    "voices/dm_martin.bin": {
+      "sha256": "238913bf8412d81ed0aea3d8b16590aa7e7cd00aa353f25f9fc29904e192d5ba",
+      "size": 1024
+    }
+  }
+}

@@ -37,6 +37,9 @@ mismatches on failure. After verification, `.vinospeak-verified` lets subsequent
 runs use a fast size check unless the stamp is missing or outdated.
 `vinospeak-doctor` always repeats full SHA-256 verification.
 
+The two German voices (`soniqo/Kokoro-82M-German-*-ONNX`) are pinned and verified
+the same way, in `vino_speak/german_*_pins.json`; the doctor doesn't re-hash them.
+
 - Pinning detects post-pin tampering, not malicious files present at the pinned
   commit itself.
 - LFS weights and voices are cross-checked against Hugging Face Hub API hashes;

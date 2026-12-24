@@ -131,3 +131,12 @@ def test_symbols_kokoro_reads_are_kept_at_the_end():
     for kept in ("50%", "Hola (amigos)", "A & B", "1 + 1", "Hola amigos."):
         assert speakable_end(kept, "fr-fr") == kept
     assert speakable_end("Hola <b> amigos.", "es") == "Hola <b> amigos.", "only the end"
+
+
+def test_a_german_date_is_not_cut_and_a_year_still_ends_its_sentence():
+    assert chunks("Wir kommen am 24. Dezember. Bis dann.")[0] == "Wir kommen am 24. Dezember."
+    assert chunks("Das war 1999. Danach kam mehr.")[0] == "Das war 1999."
+
+
+def test_no_cut_after_a_german_abbreviation():
+    assert chunks("Er mag Obst, z. B. Birnen.") == ["Er mag Obst, z. B. Birnen."]

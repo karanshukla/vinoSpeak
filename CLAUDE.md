@@ -14,6 +14,8 @@ vino_speak/
   text.py     chunks(): first sentence alone, then chunks that at most double
   playback.py Speech: raw float32 into one pw-play/paplay/aplay process, stop()
   model.py    cache dir, pinned download, verify(), delete_cached(); no OpenVINO import
+  german.py   German voices: Kokoro fine-tunes GenAI can't run, on ov.Core with espeak-ng
+              phonemes; each voice its own model (german_*_pins.json)
   voices.py   voice ids, the voices on offer (read from the pins), blends; no numpy
   save.py     speech to .wav/.flac/.ogg/.opus/.mp3 a chunk at a time; subtitles.py its cues
   script.py   plan(): text or SSML (ssml.py) respelled (lexicon.py) into synthesis steps

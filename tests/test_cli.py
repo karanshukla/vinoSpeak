@@ -210,7 +210,7 @@ def test_list_voices_prints_each_voice_and_its_language_without_a_model(monkeypa
     monkeypatch.setattr(model, "ensure_model", lambda *a, **k: pytest.fail("loaded the model"))
     cli.main(["--list-voices"])
     lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 41
+    assert len(lines) == 43
     assert lines[0].split() == ["af_alloy", "en-us", "female", "American", "English"]
     assert "(default)" in next(line for line in lines if line.startswith("af_heart"))
 

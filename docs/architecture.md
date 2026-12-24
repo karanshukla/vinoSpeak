@@ -8,6 +8,7 @@ Design notes for vinoSpeak.
 |---|---|
 | `vino_speak/tts.py` | `Synthesizer` and one-shot `synthesize()` / `speak()` |
 | `vino_speak/text.py` | `chunks()` sentence and clause splitting |
+| `vino_speak/german.py` | German voices, run by OpenVINO directly |
 | `vino_speak/playback.py` | `Speech` thread pipeline into `pw-play`/`paplay`/`aplay` |
 | `vino_speak/model.py` | Cache layout, pinned downloads, and SHA-256 verification |
 | `vino_speak/readable.py` | Markdown, extracted document, and plain-text normalization |
@@ -112,6 +113,41 @@ All spoken input passes through `script.plan()`, which parses SSML segments,
 applies plain-text lexicon respellings (OpenVINO GenAI ignores inline IPA
 phonemes), and splits chunks before loading the model so syntax or lexicon
 errors fail immediately.
+
+## German
+
+Kokoro-82M has no German voice and GenAI's pipeline refuses `de`, but Kokoro has
+been fine-tuned on German. `german.py` runs two of those voices, Martin and
+Victoria (kikiri-tts, Apache-2.0), from soniqo's ONNX exports, which OpenVINO
+reads without converting.
+
+- **Separate models.** The fine-tune changes every weight, so each voice is a
+  model of its own, loads at its first use, and can't be blended.
+- **Phonemes.** espeak-ng's German IPA with misaki's folding, as in training,
+  except that short ü is written `y`. It gives the exports' own dictionary
+  spelling for 99.7% of 2,000 random words (2026-12-24).
+- **Static graph.** 128 tokens in, 5 s out. `parts()` cuts the phonemes to fit,
+  and a part that fills the 5 s is said again in halves. A clause too long for
+  one part is cut between words; the silence there is trimmed, but the voice's
+  melody still restarts.
+- **NPU.** Static shapes are what the NPU needs, but no one has run these voices
+  on one yet. A failed compile says to try `--device CPU`.
+
+On the linuxlab VM's CPU (2026-12-24, one thread, other work running), Whisper
+small misheard 1 word of 104 for each voice, and 6 for Piper's Thorsten. A second of speech took about 4.5 s
+to make, against 2 to 4 s for Kokoro's English. The compiled copy in `ov-cache/`
+is about 340 MB a voice there.
+
+Models considered for German (#85), 2026-12-24:
+
+| Model | German weights | Why (not) |
+|---|---|---|
+| Kokoro, Martin and Victoria | Apache-2.0 | Used: Kokoro's architecture, loads in OpenVINO |
+| Kokoro, Anna and Kerstin exports | Apache-2.0 | OpenVINO 2026.5.1 can't convert their ONNX (`SplitToSequence`, `Conv`) |
+| Piper, Thorsten | voice data CC0 | Runs in OpenVINO and is about 8x faster on the CPU; a different architecture. The fallback if the NPU refuses Kokoro |
+| Supertonic 3 | OpenRAIL-M | 31 languages in 400 MB of ONNX; not run here. The one to look at next for more languages |
+| Pocket TTS | CC BY 4.0 | Generates step by step with a KV cache, on PyTorch or its own Rust CPU runtime; no OpenVINO export |
+| Phonon 40M | CC BY-NC 4.0, gated | Non-commercial, needs a Hugging Face login, own runtime; its Apache-2.0 31M model is English only |
 
 ## Translation
 

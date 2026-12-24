@@ -22,12 +22,18 @@ pub struct Voice {
 const ACCENTS: &[(char, &str, &str)] = &[
     ('a', "American English", "en-us"),
     ('b', "British English", "en-gb"),
+    ('d', "German", "de"),
     ('e', "Spanish", "es"),
     ('f', "French", "fr-fr"),
     ('h', "Hindi", "hi"),
     ('i', "Italian", "it"),
     ('p', "Brazilian Portuguese", "pt-br"),
 ];
+
+/// vinospeak's German voices, each a model it downloads at its first use, so
+/// they aren't among the downloaded model's files (pinned by
+/// `voices::tests::german_voices_are_offered_beside_the_downloaded_models`).
+const GERMAN: &[&str] = &["df_victoria", "dm_martin"];
 
 pub fn voice(id: &str) -> Option<Voice> {
     let mut letters = id.chars();
@@ -57,6 +63,14 @@ pub fn voice(id: &str) -> Option<Voice> {
     })
 }
 
+impl Voice {
+    /// A German voice is a model of its own, with nothing to mix (pinned by
+    /// `voices::tests::a_german_voice_is_never_blended`).
+    pub fn blends(&self) -> bool {
+        self.language != "de"
+    }
+}
+
 /// The most a blend's second voice is mixed in, in tenths; the least is 1.
 pub const MIX_TENTHS: u8 = 9;
 
@@ -64,7 +78,12 @@ pub const MIX_TENTHS: u8 = 9;
 /// that many tenths of it (pinned by `voices::tests::a_blend_is_spelled_in_tenths`).
 pub fn spec(voice: &Voice, blend: Option<(&Voice, u8)>) -> String {
     match blend {
-        Some((other, tenths)) if other.id != voice.id && (1..=MIX_TENTHS).contains(&tenths) => {
+        Some((other, tenths))
+            if other.id != voice.id
+                && voice.blends()
+                && other.blends()
+                && (1..=MIX_TENTHS).contains(&tenths) =>
+        {
             format!("{}({})+{}({tenths})", voice.id, 10 - tenths, other.id)
         }
         _ => voice.id.clone(),
@@ -88,11 +107,12 @@ pub fn voices_in(cache: Option<&Path>) -> Vec<Voice> {
             voice(file.strip_suffix(".bin")?)
         })
         .collect();
+    if voices.is_empty() {
+        return voice("af_heart").into_iter().collect();
+    }
+    voices.extend(GERMAN.iter().filter_map(|id| voice(id)));
     let rank = |v: &Voice| ACCENTS.iter().position(|a| a.1 == v.accent);
     voices.sort_by(|a, b| (rank(a), a.gender, &a.name).cmp(&(rank(b), b.gender, &b.name)));
-    if voices.is_empty() {
-        voices.extend(voice("af_heart"));
-    }
     voices
 }
 
@@ -128,5 +148,26 @@ mod tests {
         assert_eq!(spec(&heart, Some((&heart, 3))), "af_heart", "itself");
         assert_eq!(spec(&heart, Some((&george, 0))), "af_heart");
         assert_eq!(spec(&heart, Some((&george, 10))), "af_heart");
+    }
+
+    #[test]
+    fn a_german_voice_is_never_blended() {
+        let (heart, martin) = (voice("af_heart").unwrap(), voice("dm_martin").unwrap());
+        assert!(heart.blends() && !martin.blends());
+        assert_eq!(spec(&martin, Some((&heart, 3))), "dm_martin");
+        assert_eq!(spec(&heart, Some((&martin, 3))), "af_heart");
+    }
+
+    #[test]
+    fn german_voices_are_offered_beside_the_downloaded_models() {
+        let cache = std::env::temp_dir().join(format!("vinospeak-german-{}", std::process::id()));
+        let voices_dir = cache.join(model_cache::MODEL_DIR).join("voices");
+        std::fs::create_dir_all(&voices_dir).unwrap();
+        for id in ["af_heart", "ef_dora"] {
+            std::fs::write(voices_dir.join(format!("{id}.bin")), "").unwrap();
+        }
+        let ids: Vec<_> = voices_in(Some(&cache)).into_iter().map(|v| v.id).collect();
+        std::fs::remove_dir_all(&cache).unwrap();
+        assert_eq!(ids, ["af_heart", "df_victoria", "dm_martin", "ef_dora"]);
     }
 }

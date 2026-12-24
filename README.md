@@ -13,6 +13,7 @@ vinoSpeak reads your files aloud, from the terminal or a desktop window. It runs
 - Reads text, Markdown and [vinoWhisper](https://github.com/karanshukla/vinoWhisper) sessions. PDFs, DOCX and slides work through [vinoSearch](https://github.com/karanshukla/vinoSearch).
 - Starts on the first sentence while it works on the rest.
 - Saves to WAV, FLAC, OGG, Opus or MP3, with subtitles.
+- Speaks English, Spanish, French, Italian, Portuguese, Hindi and German.
 - Blends voices, changes speed, and takes SSML and your own pronunciations.
 - Translates before reading, with a local model.
 - Splits songs into stems and transcribes notes (`vinospeak[music]`).

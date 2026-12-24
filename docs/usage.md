@@ -49,7 +49,7 @@ pronunciation lexicon is applied to the translated output.
 | `pt-br` | `pf_dora` |
 | `en-us`, `en-gb` | `af_heart`, `bf_emma` |
 
-SmolLM3 does not support Hindi, and Kokoro has no German voice. In the desktop
+SmolLM3 does not support Hindi, and German is not a target yet. In the desktop
 window, download the model from **Settings → Translation** to enable the
 **Translate** picker in the player bar.
 
@@ -117,6 +117,16 @@ it). Voice blends combine multiple voices by weight using the first voice's
 language (`af_heart+af_bella` mixes equally). In the GUI, configure blends under
 **Settings → Voice**.
 
+### German
+
+```bash
+vinospeak "Guten Tag." --voice dm_martin     # or df_victoria
+```
+
+Each German voice is a model of its own (166 MB), downloaded the first time you
+use it. German needs one of these two voices, they speak only German, and they
+can't be blended. `--model-dir` applies to Kokoro's other voices only.
+
 ## vinoWhisper sessions
 
 ```bash
@@ -183,12 +193,12 @@ pinned hashes; pass `--model-dir` to use local OpenVINO IRs as-is.
 
 ## Model cache
 
-Kokoro and OpenVINO's compile cache live in `~/.cache/vinospeak/`
+Kokoro, the German voices and OpenVINO's compile cache live in `~/.cache/vinospeak/`
 (`$XDG_CACHE_HOME/vinospeak/`).
 
 ```bash
 vinospeak --model-status    # show cached files and disk usage
-vinospeak --delete-model    # remove model and compile cache
+vinospeak --delete-model    # remove the models and compile cache
 ```
 
 Deleting the model also affects vinoPop's read-aloud feature, which shares the

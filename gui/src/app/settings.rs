@@ -111,7 +111,7 @@ impl App {
             ui.selectable_value(&mut self.blend, None, "None");
             let speaks = |v: &&crate::voices::Voice| language.is_none_or(|l| v.language == l);
             for voice in self.voices.iter().filter(speaks) {
-                if voice.id != self.voice.id {
+                if voice.id != self.voice.id && voice.blends() && self.voice.blends() {
                     let label = format!("{}  ·  {}", voice.name, voice.gender);
                     ui.selectable_value(&mut self.blend, Some(voice.clone()), label);
                 }

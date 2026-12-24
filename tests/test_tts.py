@@ -499,3 +499,52 @@ def test_a_translated_chunk_takes_its_source_pieces_share(fake_runtime):
     gaps = [b[0] - a[1] for a, b in zip(progress, progress[1:], strict=False)]
     skipped = sources[1] / sum(sources)
     assert max(gaps) == pytest.approx(skipped), "the untranslated piece's share is skipped"
+
+
+@pytest.fixture
+def fake_german(monkeypatch):
+    """German voices that load and speak without a model; what was loaded."""
+    loaded = []
+
+    class FakeGermanVoice:
+        def __init__(self, voice, device, openvino, phonemizer):
+            loaded.append((voice, device))
+
+        def synthesize(self, text, speed):
+            return np.full(3, 0.2, np.float32)
+
+    monkeypatch.setattr(tts.german, "GermanVoice", FakeGermanVoice)
+    monkeypatch.setattr(tts.german, "Phonemizer", lambda: None)
+    return loaded
+
+
+def test_a_german_voice_speaks_from_its_own_model(fake_runtime, fake_german):
+    synthesizer = tts.Synthesizer("CPU", fake_runtime)
+    assert fake_german == []
+    for _ in range(2):
+        audio = synthesizer.synthesize("Guten Tag.", "dm_martin")
+        np.testing.assert_allclose(audio.samples, [0.2, 0.2, 0.2])
+        assert audio.sample_rate == tts.SAMPLE_RATE
+    assert fake_german == [("dm_martin", "CPU")]
+    assert FakePipeline.instances[0].calls == []
+
+
+def test_starting_with_a_german_voice_leaves_kokoro_until_it_is_needed(fake_runtime, fake_german):
+    synthesizer = tts.Synthesizer("CPU", fake_runtime, voice="df_victoria")
+    synthesizer.synthesize("Guten Tag.", "df_victoria")
+    assert FakePipeline.instances == []
+    synthesizer.synthesize("Hello.")
+    assert [call[0] for call in FakePipeline.instances[0].calls] == ["Hello."]
+
+
+def test_a_german_voice_that_does_not_exist_is_refused(fake_runtime, fake_german):
+    with pytest.raises(ValueError, match="df_victoria, dm_martin"):
+        tts.Synthesizer("CPU", fake_runtime).synthesize("Hallo.", "dm_otto")
+
+
+def test_ssml_cannot_give_german_to_an_english_voice(fake_runtime):
+    synthesizer = tts.Synthesizer("CPU", fake_runtime)
+    with pytest.raises(ValueError, match="needs a German voice"):
+        synthesizer.plan('<speak>Hi <lang xml:lang="de-DE">Hallo</lang></speak>')
+    [step] = synthesizer.plan('<speak><voice name="dm_martin">Hallo.</voice></speak>')
+    assert step.voice == "dm_martin"

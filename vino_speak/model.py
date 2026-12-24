@@ -63,6 +63,14 @@ def default_model_dir() -> Path:
     return cache_dir() / "kokoro-82m-int8-ov"
 
 
+GERMAN_DIR_PREFIX = "kokoro-82m-german-"
+
+
+def _speech_model_dirs() -> list[Path]:
+    """Kokoro and each German voice downloaded beside it."""
+    return [default_model_dir(), *sorted(cache_dir().glob(f"{GERMAN_DIR_PREFIX}*"))]
+
+
 def compile_cache_dir() -> Path:
     """Where OpenVINO keeps the compiled model between processes."""
     return cache_dir() / "ov-cache"
@@ -129,8 +137,10 @@ def disk_usage(path: Path) -> int:
 
 
 def cached() -> dict[Path, int]:
-    """The downloaded model and the compiled cache, with their sizes, where they exist."""
-    return {d: disk_usage(d) for d in (default_model_dir(), compile_cache_dir()) if d.is_dir()}
+    """The downloaded models and the compiled cache, with their sizes, where they exist
+    (pinned by `test_model.py::test_german_voices_are_counted_and_deleted_with_the_model`)."""
+    found = (*_speech_model_dirs(), compile_cache_dir())
+    return {d: disk_usage(d) for d in found if d.is_dir()}
 
 
 def delete_cached() -> int:
@@ -218,7 +228,7 @@ def verify(model_dir: Path, pins: Pins | None = None, *, full: bool = True) -> l
 
 
 def _redownload_hint(model_dir: Path) -> str:
-    if model_dir == default_model_dir():
+    if model_dir.parent == cache_dir():
         return "Run vinospeak --delete-model to download it again."
     return "Delete the directory to download it again."
 
@@ -249,7 +259,7 @@ def _download(model_dir: Path, pins: Pins, what: str = "the Kokoro model") -> No
     except ImportError as error:
         raise RuntimeError(f"huggingface-hub is required to download {what}.") from error
 
-    with _locked(fcntl.LOCK_SH) if model_dir == default_model_dir() else nullcontext():
+    with _locked(fcntl.LOCK_SH) if model_dir.parent == cache_dir() else nullcontext():
         model_dir.mkdir(parents=True, exist_ok=True)
         snapshot_download(
             repo_id=pins.model_id,

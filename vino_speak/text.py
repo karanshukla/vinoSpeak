@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import re
 
-SENTENCE_BREAK = re.compile(r"(?<=[.!?…])\s+|\n\s*\n")
+GERMAN_MONTHS = "Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember"
+# The full stop in "24. Dezember" ends no sentence (pinned by
+# `test_text.py::test_a_german_date_is_not_cut_and_a_year_still_ends_its_sentence`).
+SENTENCE_BREAK = re.compile(rf"(?<=[.!?…])(?!(?<=\d\.)[ \t]+(?:{GERMAN_MONTHS})\b)\s+|\n\s*\n")
 # A full stop after an abbreviation or an initial ends no sentence (pinned by
 # `test_text.py::test_no_cut_after_an_abbreviation_or_an_initial`,
 # `test_text.py::test_a_word_that_ends_like_an_abbreviation_still_ends_its_sentence`).
 ABBREVIATION = re.compile(
-    r"(?<![^\s(\[\"'“‘])(?:[eE]\.g|[iI]\.e|etc|vs|Dr|Mr|Mrs|Ms|St|No|pp?|[fF]ig|(?:[A-Z]\.)*[A-Z])\.\Z"
+    r"(?<![^\s(\[\"'“‘])(?:[eE]\.g|[iI]\.e|etc|vs|Dr|Mr|Mrs|Ms|St|No|pp?|[fF]ig|[Nn]r|bzw|[cC]a|d\.\s?h|z\.\s?B|z|(?:[A-Z]\.)*[A-Z])\.\Z"
 )
 CLAUSE_BREAK = re.compile(r"(?<=[,;:—–])\s+")
 MAX_CHUNK_CHARS = 400

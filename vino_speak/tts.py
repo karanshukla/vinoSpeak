@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import ovfetch, script, ssml, voices
+from . import german, ovfetch, script, ssml, voices
 from .lexicon import Lexicon
 from .model import default_model_dir, ensure_model, pipeline_properties
 from .playback import Speech, require_player
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
     from .translate import Translator
 
-LANGUAGES = ("en-us", "en-gb", "es", "fr-fr", "hi", "it", "pt-br")
+LANGUAGES = ("en-us", "en-gb", "de", "es", "fr-fr", "hi", "it", "pt-br")
 DEFAULT_LANGUAGE = "en-us"
 DEFAULT_VOICE = "af_heart"
 DEFAULT_DEVICE = "NPU"
@@ -69,6 +69,7 @@ def validate_inputs(text: str, voice: str, speed: float, language: str | None = 
         raise ValueError(f"Speed must be between {MIN_SPEED} and {MAX_SPEED}.")
     if language is not None and language not in LANGUAGES:
         raise ValueError(f"Unsupported language '{language}'.")
+    voices.check_language(voice, language)
 
 
 def read_voice(voice_path: Path, expected_shape: Any) -> NDArray[np.float32]:
@@ -109,6 +110,11 @@ def get_audio_data(speech: Any, openvino: Any) -> NDArray[np.float32]:
         host_tensor = openvino.Tensor(speech.element_type, speech.shape)
         speech.copy_to(host_tensor)
         audio = np.asarray(host_tensor.data, dtype=np.float32).reshape(-1)
+    return checked(audio)
+
+
+def checked(audio: NDArray[np.float32]) -> NDArray[np.float32]:
+    import numpy as np
 
     if audio.size == 0 or not np.isfinite(audio).all():
         raise RuntimeError("The generated waveform is empty or contains non-finite values.")
@@ -128,15 +134,20 @@ def _preload_npu_compiler(device: str) -> None:
 class Synthesizer:
     """A loaded Kokoro pipeline. Compiling for the NPU takes seconds, so
     create one and reuse it. Calls are serialized: the pipeline is not
-    thread-safe."""
+    thread-safe. The model that speaks `voice` loads now; the others, each
+    German voice being one, at their first use."""
 
     def __init__(
         self,
         device: str = DEFAULT_DEVICE,
         model_dir: Path | None = None,
         lexicon: Lexicon | None = None,
+        voice: str = DEFAULT_VOICE,
     ):
-        model_dir = ensure_model(model_dir or default_model_dir(), trusted=model_dir is not None)
+        trusted = model_dir is not None
+        self.model_dir = model_dir or default_model_dir()
+        if not voices.is_german(voice):
+            ensure_model(self.model_dir, trusted=trusted)
 
         try:
             import espeakng_loader
@@ -149,13 +160,19 @@ class Synthesizer:
         os.environ.setdefault("ESPEAK_DATA_PATH", espeakng_loader.get_data_path())
 
         self.device = device
-        self.model_dir = model_dir
+        self._trusted = trusted
         self.lexicon = lexicon
         self._ov = ov
         self._genai = ov_genai
         _preload_npu_compiler(device)
-        self._pipeline = self._load()
+        self._pipeline: Any = None
+        self._phonemizer: german.Phonemizer | None = None
+        self._german: dict[str, german.GermanVoice] = {}
         self._voices: OrderedDict[str, Any] = OrderedDict()
+        if voices.is_german(voice):
+            self._german_voice(voice)
+        else:
+            self._pipeline = self._load()
         self._lock = threading.Lock()
 
     def _pipeline_for(self, **properties: str) -> Any:
@@ -166,7 +183,21 @@ class Synthesizer:
     def _load(self) -> Any:
         return self._pipeline_for()
 
+    def _german_voice(self, voice: str) -> german.GermanVoice:
+        voice = voice.strip()
+        if voice not in german.VOICES:
+            raise ValueError(f"Voice '{voice}' isn't one of {', '.join(german.VOICES)}.")
+        if voice not in self._german:
+            self._phonemizer = self._phonemizer or german.Phonemizer()
+            self._german[voice] = german.GermanVoice(voice, self.device, self._ov, self._phonemizer)
+        return self._german[voice]
+
     def _generate(self, text: str, voice: str, language: str, speed: float) -> Audio:
+        if voices.is_german(voice):
+            return Audio(checked(self._german_voice(voice).synthesize(text, speed)), SAMPLE_RATE)
+        if self._pipeline is None:
+            ensure_model(self.model_dir, trusted=self._trusted)
+            self._pipeline = self._load()
         result = self._pipeline.generate(
             text, self._voice(voice), language=language, speed=float(speed)
         )
@@ -324,7 +355,7 @@ def synthesize(
     if subtitles is not None:
         check_suffix(subtitles)
     script.plan(text, voice, language, speed, lexicon)
-    synthesizer = Synthesizer(device, model_dir, lexicon)
+    synthesizer = Synthesizer(device, model_dir, lexicon, voice)
     save(synthesizer, text, output, voice, language, speed, subtitles, on_progress)
     return output
 
@@ -349,7 +380,7 @@ def speak(
     else:
         check_translatable(text, voice, speed, translate_to)
     player = require_player()
-    synthesizer = Synthesizer(device, model_dir, lexicon)
+    synthesizer = Synthesizer(device, model_dir, lexicon, voice)
     audio = synthesizer.stream(text, voice, language, speed, translate_to, translator)
     speech = Speech(audio, player, audio_device, SAMPLE_RATE)
     try:
