@@ -43,7 +43,10 @@ impl App {
                         self.api = Some(server);
                         self.api_state = ApiState::Starting;
                     }
-                    Err(e) => self.api_state = ApiState::Failed(format!("{e:#}")),
+                    Err(e) => {
+                        self.api_on = false;
+                        self.api_state = ApiState::Failed(format!("{e:#}"));
+                    }
                 }
             }
             (false, true) => {

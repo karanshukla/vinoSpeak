@@ -19,10 +19,10 @@ impl App {
         }
     }
 
-    /// Space pauses or resumes the reading or stem playback under way, before
-    /// any focused button can take it, unless a text field is being typed in.
+    /// Space pauses or resumes the reading or stem playback under way, unless
+    /// a control has keyboard focus.
     pub(super) fn space_pauses(&mut self, ctx: &egui::Context) {
-        if ctx.text_edit_focused() {
+        if ctx.text_edit_focused() || ctx.memory(|m| m.focused().is_some()) {
             return;
         }
         if self.reading.is_some()

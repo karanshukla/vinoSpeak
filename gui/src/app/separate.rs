@@ -421,20 +421,19 @@ impl App {
 
                     if duration > 0.0 {
                         widgets::group_section(ui, |ui| {
-                            let frac = (position / duration).clamp(0.0, 1.0) as f32;
+                            let mut percent =
+                                ((position / duration).clamp(0.0, 1.0) * 100.0) as f32;
                             let bar_w = ui.available_width().max(80.0);
-                            let resp = widgets::progress(ui, frac, bar_w);
-                            let click = ui.interact(
-                                resp.rect,
-                                ui.scope_id().with("sep-seek"),
-                                egui::Sense::click(),
-                            );
-                            if click.clicked()
-                                && let Some(pos) = click.interact_pointer_pos()
-                            {
-                                let f = ((pos.x - resp.rect.left()) / resp.rect.width())
-                                    .clamp(0.0, 1.0) as f64;
-                                seek_to = Some(f * duration);
+                            let bar = Slider::new(&mut percent, 0.0..=100.0)
+                                .name("Stem playback position")
+                                .suffix("%")
+                                .decimals(1)
+                                .key_step(5.0)
+                                .number(false)
+                                .width(bar_w);
+                            let resp = ui.add(bar).on_hover_text("Seek stem playback");
+                            if widgets::let_go(&resp) {
+                                seek_to = Some((f64::from(percent) / 100.0) * duration);
                             }
                         });
                     }
@@ -458,12 +457,28 @@ impl App {
                                         .width(90.0),
                                 )
                                 .on_hover_text(format!("{level}: {gain_pct}%"));
-                                widgets::toggle_chip(ui, &mut stem.solo, "Solo", None);
-                                widgets::toggle_chip(ui, &mut stem.muted, "Mute", None);
-                                if ui.add(Button::secondary("Export…").small()).clicked() {
+                                a11y::for_what(
+                                    widgets::toggle_chip(ui, &mut stem.solo, "Solo", None),
+                                    &label,
+                                );
+                                a11y::for_what(
+                                    widgets::toggle_chip(ui, &mut stem.muted, "Mute", None),
+                                    &label,
+                                );
+                                if a11y::for_what(
+                                    ui.add(Button::secondary("Export…").small()),
+                                    &label,
+                                )
+                                .clicked()
+                                {
                                     export_stem = Some((stem.name.clone(), stem.path.clone()));
                                 }
-                                if ui.add(Button::ghost("Transcribe").small()).clicked() {
+                                if a11y::for_what(
+                                    ui.add(Button::ghost("Transcribe").small()),
+                                    &label,
+                                )
+                                .clicked()
+                                {
                                     transcribe_stem = Some(stem.path.clone());
                                 }
                             });
