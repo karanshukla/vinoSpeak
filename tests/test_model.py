@@ -321,3 +321,14 @@ def test_a_gpu_pipeline_on_efficiency_cores_skips_the_cache(monkeypatch):
     assert model.pipeline_properties("NPU") == cache
     monkeypatch.setattr(model, "efficiency_cores_only", lambda: False)
     assert model.pipeline_properties("GPU") == cache
+
+
+def test_german_voices_are_counted_and_deleted_with_the_model(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    cache = tmp_path / "vinospeak"
+    write(cache / "kokoro-82m-german-martin", {"kokoro-e2e.onnx": b"x" * 10})
+    write(cache / "music", {"kept": b"x"})
+    assert model.cached() == {cache / "kokoro-82m-german-martin": 10}
+    assert model.delete_cached() == 10
+    assert not (cache / "kokoro-82m-german-martin").exists()
+    assert (cache / "music/kept").exists()

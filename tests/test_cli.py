@@ -210,7 +210,7 @@ def test_list_voices_prints_each_voice_and_its_language_without_a_model(monkeypa
     monkeypatch.setattr(model, "ensure_model", lambda *a, **k: pytest.fail("loaded the model"))
     cli.main(["--list-voices"])
     lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 41
+    assert len(lines) == 43
     assert lines[0].split() == ["af_alloy", "en-us", "female", "American", "English"]
     assert "(default)" in next(line for line in lines if line.startswith("af_heart"))
 
@@ -431,3 +431,58 @@ def test_model_status_lists_the_translation_model_when_downloaded(cache, monkeyp
     monkeypatch.setattr(cli.translate, "disk_usage", lambda: 1_702_000_000)
     cli.main(["--model-status"])
     assert "1.7 GB" in capsys.readouterr().out.splitlines()[-1]
+
+
+def test_download_voice_says_its_size_and_downloads_once(monkeypatch, capsys):
+    got = []
+    monkeypatch.setattr(cli.german, "is_downloaded", lambda voice: voice in got)
+    monkeypatch.setattr(cli.german, "ensure_voice", got.append)
+    cli.main(["--download-voice", "dm_martin"])
+    cli.main(["--download-voice", "dm_martin"])
+    out = capsys.readouterr()
+    assert got == ["dm_martin"]
+    assert "dm_martin (166 MB)" in out.err
+    assert "Downloaded dm_martin." in out.out and "already in" in out.out
+
+
+def test_a_failed_voice_download_is_a_usage_error(monkeypatch, capsys):
+    def fail(voice):
+        raise RuntimeError("The download failed verification.")
+
+    monkeypatch.setattr(cli.german, "is_downloaded", lambda voice: False)
+    monkeypatch.setattr(cli.german, "ensure_voice", fail)
+    with pytest.raises(SystemExit):
+        cli.main(["--download-voice", "dm_martin"])
+    assert "failed verification" in capsys.readouterr().err
+
+
+def test_delete_voice_says_what_it_freed(monkeypatch, capsys):
+    freed = [500_000_000, 0]
+    monkeypatch.setattr(cli.german, "delete", lambda voice: freed.pop(0))
+    cli.main(["--delete-voice", "df_victoria"])
+    cli.main(["--delete-voice", "df_victoria"])
+    assert capsys.readouterr().out == "Deleted df_victoria (500 MB).\nNothing to delete.\n"
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["Hi.", "--download-voice", "dm_martin"],
+        ["--download-voice", "dm_martin", "--delete-voice", "dm_martin"],
+        ["--download-voice", "af_heart"],
+    ],
+)
+def test_the_voice_commands_take_one_german_voice_and_no_text(argv):
+    with pytest.raises(SystemExit):
+        cli.main(argv)
+
+
+def test_the_first_reading_in_german_says_it_downloads(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "speak", lambda text, **kwargs: None)
+    downloaded = False
+    monkeypatch.setattr(cli.german, "is_downloaded", lambda voice: downloaded)
+    cli.main(["Hallo.", "--voice", "dm_martin"])
+    assert "Downloading the German voice dm_martin (166 MB)" in capsys.readouterr().err
+    downloaded = True
+    cli.main(["Hallo.", "--voice", "dm_martin"])
+    assert capsys.readouterr().err == ""

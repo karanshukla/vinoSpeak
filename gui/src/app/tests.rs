@@ -23,7 +23,7 @@ use crate::voices;
 use vino_ui::theme;
 
 const FAKE_VINOSPEAK: &str = r#"#!/bin/sh
-# argv: --serve [--device D], --delete-model, --download- or --delete-translation-model,
+# argv: --serve [--device D], --delete-model, --download-voice or --delete-voice V, --download- or --delete-translation-model,
 # or --file PATH|- [--kind document | --part P] --print-text
 dir=$(dirname "$0")
 echo "$*" >> "$dir/calls"
@@ -38,6 +38,19 @@ fi
 if [ "$1" = "--delete-translation-model" ]; then
     rm -rf "$dir/translation"
     echo "Deleted the translation model (3 MB)."
+    exit 0
+fi
+if [ "$1" = "--download-voice" ]; then
+    [ -f "$dir/fail-download" ] && { echo "vinospeak: error: The Hub can't be reached." >&2; exit 2; }
+    mkdir -p "$dir/cache/kokoro-82m-german-${2#*_}"
+    head -c 4000000 /dev/zero > "$dir/cache/kokoro-82m-german-${2#*_}/kokoro-e2e.onnx.data"
+    touch "$dir/cache/kokoro-82m-german-${2#*_}/.vinospeak-verified"
+    echo "Downloaded $2."
+    exit 0
+fi
+if [ "$1" = "--delete-voice" ]; then
+    rm -rf "$dir/cache/kokoro-82m-german-${2#*_}"
+    echo "Deleted $2 (4 MB)."
     exit 0
 fi
 if [ "$1" = "--delete-model" ]; then
@@ -301,7 +314,7 @@ fn window_sized(scratch: &Scratch, index: FakeIndex, height: f32) -> Harness<'st
 
 /// Tall enough that Settings' Model row is on screen, where a click reaches it.
 fn tall_window(scratch: &Scratch, index: FakeIndex) -> Harness<'static, App> {
-    window_sized(scratch, index, 1400.0)
+    window_sized(scratch, index, 1700.0)
 }
 
 /// The window at `size`, drawing its own title bar or not.
@@ -1262,6 +1275,84 @@ fn an_untranslated_reading_sends_no_language_to_translate_into() {
     assert!(request.contains(r#""language":"en-us""#), "{request}");
 }
 
+fn download_martin(h: &mut Harness<'_, App>) {
+    h.get_by_role_and_label(Role::Button, "Download Martin")
+        .click();
+    wait_for(h, "Downloads 166 MB.");
+    h.get_by_role_and_label(Role::Button, "Download").click();
+}
+
+fn voice_ids(h: &Harness<'_, App>) -> Vec<String> {
+    h.state().voices.iter().map(|v| v.id.clone()).collect()
+}
+
+#[test]
+fn a_german_voice_is_offered_once_settings_downloaded_it() {
+    let scratch = Scratch::new();
+    let mut h = settings_with_a_model(&scratch);
+    h.get_by_role_and_label(Role::Button, "Download Martin")
+        .click();
+    wait_for(&mut h, "Downloads 166 MB.");
+    assert!(!scratch.read("calls").contains("--download-voice"));
+    h.get_by_role_and_label(Role::Button, "Cancel").click();
+    wait_for(&mut h, "Male · 166 MB download.");
+    download_martin(&mut h);
+    wait_for(&mut h, "Male · 4 MB on disk.");
+    assert!(shows(&h, "Downloaded dm_martin."));
+    assert!(voice_ids(&h).contains(&"dm_martin".to_owned()));
+    assert!(!voice_ids(&h).contains(&"df_victoria".to_owned()));
+}
+
+#[test]
+fn a_german_download_that_fails_says_why_and_offers_it_again() {
+    let scratch = Scratch::new();
+    scratch.mode("fail-download");
+    let mut h = settings_with_a_model(&scratch);
+    download_martin(&mut h);
+    wait_for(&mut h, "Failed: The Hub can't be reached.");
+    assert!(h.query_by_label("Download Martin").is_some());
+}
+
+#[test]
+fn deleting_the_german_voice_in_use_goes_back_to_heart() {
+    let scratch = Scratch::new();
+    let mut h = settings_with_a_model(&scratch);
+    download_martin(&mut h);
+    wait_for(&mut h, "Male · 4 MB on disk.");
+    h.state_mut().voice = voices::voice("dm_martin").unwrap();
+    h.get_by_role_and_label(Role::Button, "Delete Martin")
+        .click();
+    wait_for(&mut h, "Deletes 4 MB.");
+    h.get_by_role_and_label(Role::Button, "Delete voice")
+        .click();
+    wait_for(&mut h, "Deleted dm_martin (4 MB).");
+    assert_eq!(h.state().voice.id, "af_heart");
+    assert!(!voice_ids(&h).contains(&"dm_martin".to_owned()));
+    assert!(h.state().worker.is_none(), "the worker let go of the voice");
+}
+
+#[test]
+fn the_picker_leads_to_the_german_voices_until_both_are_there() {
+    let scratch = Scratch::new();
+    let mut h = notes_window(&scratch, "Read me.");
+    h.get_by_label("Voice").click();
+    h.run();
+    h.get_by_label("Get German voices…").click();
+    wait_for(&mut h, "German voices");
+    assert_eq!(h.state().page, super::Page::Settings);
+
+    for name in ["victoria", "martin"] {
+        let dir = scratch.0.join(format!("cache/kokoro-82m-german-{name}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".vinospeak-verified"), "").unwrap();
+    }
+    let mut h = notes_window(&scratch, "Read me.");
+    h.state_mut().refresh_german();
+    h.get_by_label("Voice").click();
+    h.run();
+    assert!(h.query_by_label("Get German voices…").is_none());
+}
+
 fn settings(scratch: &Scratch) -> Harness<'static, App> {
     let index = FakeIndex::recent(vec![scratch.file("notes.md", "Some notes.")]);
     let mut h = tall_window(scratch, index);
@@ -2092,7 +2183,7 @@ fn settings_clears_cached_music_models() {
     std::fs::create_dir_all(&music_dir).unwrap();
     std::fs::write(music_dir.join("model.bin"), vec![0; 2_000_000]).unwrap();
 
-    let mut h = window_sized(&scratch, FakeIndex::default(), 1100.0);
+    let mut h = tall_window(&scratch, FakeIndex::default());
     h.get_by_role_and_label(Role::Tab, "Settings").click();
     wait_for(&mut h, "Music models");
     h.run();

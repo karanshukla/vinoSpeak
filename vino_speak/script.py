@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import ssml
+from . import ssml, voices
 from .lexicon import Lexicon
 from .text import chunks, sentences
 
@@ -69,6 +69,8 @@ def plan(
             Step(said, step_voice, step_language, rate, shown=None if said == shown else shown)
             for said, shown in _respelled(part.text, lexicon, by_sentence)
         ]
+    for step in steps:
+        voices.check_language(step.voice, step.language)
     if not any(step.text for step in steps):
         raise ValueError("There is no text to speak.")
     return steps

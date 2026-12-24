@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from . import german
 from .model import load_pins
 
 # Kokoro's language letters. Japanese (j) and Mandarin (z) are left out:
@@ -16,6 +17,7 @@ from .model import load_pins
 ACCENTS = {
     "a": ("American English", "en-us"),
     "b": ("British English", "en-gb"),
+    "d": ("German", "de"),
     "e": ("Spanish", "es"),
     "f": ("French", "fr-fr"),
     "h": ("Hindi", "hi"),
@@ -58,14 +60,14 @@ def describe(voice_id: str) -> Voice | None:
 
 
 def available() -> list[Voice]:
-    """Every voice in the pinned model that vinoSpeak can speak, grouped by
-    accent then gender, read from the pins so nothing is downloaded."""
+    """Every voice vinoSpeak can speak, the pinned model's and the German ones,
+    grouped by accent then gender, read from the pins so nothing is downloaded."""
     ids = (
         path.removeprefix("voices/").removesuffix(".bin")
         for path in load_pins().files
         if path.startswith("voices/") and path.endswith(".bin")
     )
-    found = [v for v in map(describe, ids) if v is not None]
+    found = [v for v in map(describe, (*ids, *german.VOICES)) if v is not None]
     order = list(ACCENTS)
     return sorted(found, key=lambda v: (order.index(v.id[0]), v.id[1], v.id))
 
@@ -83,8 +85,24 @@ def parse(spec: str) -> list[tuple[str, float]]:
         parts.append((match.group(1), weight))
     if len(parts) > MAX_BLEND:
         raise ValueError(f"A blend takes at most {MAX_BLEND} voices.")
+    if len(parts) > 1 and any(is_german(voice_id) for voice_id, _ in parts):
+        raise ValueError("German voices are separate models, so they can't be blended.")
     total = sum(weight for _, weight in parts)
     return [(voice_id, weight / total) for voice_id, weight in parts]
+
+
+def is_german(spec: str) -> bool:
+    return spec.strip().startswith("d")
+
+
+def check_language(spec: str, language: str | None) -> None:
+    """German voices speak only German, and only they speak it (pinned by
+    `test_voices.py::test_german_goes_only_with_a_german_voice`)."""
+    if language is None or is_german(spec) == (language == german.LANGUAGE):
+        return
+    if is_german(spec):
+        raise ValueError(f"The voice {spec} speaks only German, not {language}.")
+    raise ValueError(f"German needs a German voice: {' or '.join(german.VOICES)}.")
 
 
 def canonical(spec: str) -> str:

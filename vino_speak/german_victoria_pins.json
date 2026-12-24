@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "generated_by": "scripts/update_pins.py, generated data, do not edit by hand",
+  "model_id": "soniqo/Kokoro-82M-German-Victoria-ONNX",
+  "revision": "6f9913452e55d35e0db313808d679dd344329d8e",
+  "recorded": "2026-12-24",
+  "files": {
+    "kokoro-e2e.onnx": {
+      "sha256": "de2dbe0a64c003e74a089606410b3880d091cc976b5a35a8031167aa6e36e2c1",
+      "size": 3643581
+    },
+    "kokoro-e2e.onnx.data": {
+      "sha256": "3f43d770f2fa2c3847e892a3a1db40429f5b242f91e4240d884be738526539ad",
+      "size": 162013184
+    },
+    "vocab_index.json": {
+      "sha256": "085b753f40080164896d7cb04355222c3e3118391014355bb28e8d06ece62e0a",
+      "size": 1842
+    },
+    "voices/df_victoria.bin": {
+      "sha256": "8f85dcce3fd854bd341f7c1ed4fab86a59e310dfb9d7da6a11239f087255b07f",
+      "size": 1024
+    }
+  }
+}

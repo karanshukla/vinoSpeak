@@ -8,7 +8,8 @@ is meant to be read in review.
     python scripts/update_pins.py REVISION       # Kokoro, a specific commit
     python scripts/update_pins.py --model htdemucs [REVISION]
 
---model is kokoro (vino_speak/model_pins.json), basic-pitch, htdemucs or
+--model is kokoro (vino_speak/model_pins.json), german-martin or
+german-victoria (vino_speak/german_*_pins.json, ~166 MB each), basic-pitch, htdemucs or
 mel-roformer (vino_speak/music/*_pins.json). Downloads the pinned files of the
 revision (~160 MB for Kokoro, ~225 MB for HTDemucs, ~915 MB for Mel-Band
 RoFormer) to a scratch directory under
@@ -29,14 +30,26 @@ sys.path.insert(0, str(ROOT))
 
 from huggingface_hub import HfApi, snapshot_download  # noqa: E402
 
+from vino_speak import german  # noqa: E402
 from vino_speak.model import MODEL_ID, PINS_PATH, sha256_file  # noqa: E402
 from vino_speak.music import models as music_models  # noqa: E402
 
 NOT_USED_BY_THE_PIPELINE = {".gitattributes", "README.md"}
 
 # model: (Hub repository, pins file, path prefixes the code never loads)
+GERMAN_UNUSED = ("config.json", "dict_de.json", "kokoro-e2e-realtime.onnx")
 TARGETS: dict[str, tuple[str, Path, tuple[str, ...]]] = {
     "kokoro": (MODEL_ID, PINS_PATH, ()),
+    "german-martin": (
+        "soniqo/Kokoro-82M-German-Martin-ONNX",
+        german.pins_path("dm_martin"),
+        GERMAN_UNUSED,
+    ),
+    "german-victoria": (
+        "soniqo/Kokoro-82M-German-Victoria-ONNX",
+        german.pins_path("df_victoria"),
+        GERMAN_UNUSED,
+    ),
     "basic-pitch": (music_models.BASIC_PITCH_REPO_ID, music_models.BASIC_PITCH_PINS, ()),
     "htdemucs": (music_models.HTDEMUCS_REPO_ID, music_models.HTDEMUCS_PINS, ()),
     "mel-roformer": (music_models.MELROFORMER_REPO_ID, music_models.MELROFORMER_PINS, ()),

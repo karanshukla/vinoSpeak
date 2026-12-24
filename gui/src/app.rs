@@ -10,6 +10,7 @@
 //! - `files`: the search, the recent files, the chosen file's preview
 //! - `reading`: the worker and the reading under way
 //! - `model`: the downloaded model's size, voices and deletion
+//! - `german`: the German voices' downloads; `download`: a model row's buttons
 //! - `translation`: the translation model's download, and the Translate picker
 //! - `sidebar`, `header`, `results`, `reader`, `player`, `volume`: what is drawn
 //! - `settings`, `about`: the Settings and About pages
@@ -24,7 +25,9 @@ mod api;
 mod capture;
 mod choices;
 mod controls;
+mod download;
 mod files;
+mod german;
 mod header;
 mod lexicon;
 mod media;
@@ -53,6 +56,7 @@ use vino_ui::theme;
 use vino_ui::widgets;
 
 use self::capture::Capture;
+use self::german::German;
 use self::model::Model;
 use self::translation::Translation;
 use crate::model_cache;
@@ -82,6 +86,8 @@ enum Reply {
     Deleted(anyhow::Result<String>),
     /// What `vinospeak --download-` or `--delete-translation-model` said.
     Translation(anyhow::Result<String>),
+    /// What `vinospeak --download-voice` or `--delete-voice` said of this voice.
+    German(String, anyhow::Result<String>),
     /// Where the desktop's save dialog said to save the speech.
     SaveTo(anyhow::Result<Option<PathBuf>>),
     /// Progress and completion of `vinospeak separate`.
@@ -202,6 +208,7 @@ pub struct App {
     /// vinospeak's cache: the model, its voices, and OpenVINO's compiled copy.
     cache: Option<PathBuf>,
     model: Model,
+    german: German,
     /// Where vinospeak keeps the translation model; None when there is no home.
     translation_dir: Option<PathBuf>,
     translation: Translation,
@@ -245,6 +252,7 @@ impl App {
         app.to_open = std::env::args_os().nth(1).map(PathBuf::from);
         app.capture = Capture::from_env();
         app.refresh_translation();
+        app.refresh_german();
         if let Some(path) = crate::settings::path() {
             app.remember(path);
         }
@@ -324,6 +332,7 @@ impl App {
             updater: about::updater(),
             cache: model_cache::dir(),
             model: Model::default(),
+            german: German::default(),
             translation_dir: crate::translation::dir(),
             translation: Translation::default(),
             translate_to: None,
@@ -380,6 +389,7 @@ impl App {
                 },
                 Reply::Preview(previewed, text) => self.on_preview(ctx, previewed, text),
                 Reply::Deleted(said) => self.on_deleted(said),
+                Reply::German(id, said) => self.on_german(&id, said),
                 Reply::Translation(said) => self.on_translation(said),
                 Reply::SaveTo(chosen) => self.on_save_to(ctx, chosen),
                 Reply::SeparateProgress(kind, generation, done, total) => self

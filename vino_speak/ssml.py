@@ -104,7 +104,16 @@ def language_of(value: str) -> str:
     from .tts import LANGUAGES
 
     language = value.strip().lower().replace("_", "-")
-    aliases = {"en": "en-us", "fr": "fr-fr", "pt": "pt-br", "es-es": "es", "hi-in": "hi"}
+    aliases = {
+        "en": "en-us",
+        "de-de": "de",
+        "de-at": "de",
+        "de-ch": "de",
+        "fr": "fr-fr",
+        "pt": "pt-br",
+        "es-es": "es",
+        "hi-in": "hi",
+    }
     language = aliases.get(language, language)
     if language not in LANGUAGES:
         raise ValueError(f"xml:lang={value!r} isn't a language vinoSpeak speaks.")

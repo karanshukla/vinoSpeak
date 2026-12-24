@@ -1,6 +1,11 @@
 {
-  "about": "What vino_speak (Python) and gui/ (Rust) must agree on, since they can't share code (docs/architecture.md, \"Shared with the window\"). Read by tests/test_model.py, tests/test_cli.py, tests/test_readable.py, tests/test_translate.py and the tests in gui/src/model_cache.rs, gui/src/translation.rs and gui/src/app/reader.rs.",
+  "about": "What vino_speak (Python) and gui/ (Rust) must agree on, since they can't share code (docs/architecture.md, \"Shared with the window\"). Read by tests/test_model.py, tests/test_cli.py, tests/test_readable.py, tests/test_translate.py, tests/test_german.py and the tests in gui/src/model_cache.rs, gui/src/translation.rs, gui/src/german.rs and gui/src/app/reader.rs.",
   "model_dir": "kokoro-82m-int8-ov",
+  "german": {
+    "dir_prefix": "kokoro-82m-german-",
+    "stamp": ".vinospeak-verified",
+    "download_bytes": {"df_victoria": 165659631, "dm_martin": 165659631}
+  },
   "translation": {
     "model_dir": "SmolLM3-3B-int4-cw-ov",
     "revision": "136eac7690714ab0a1e65806eb24f98d993f0438",

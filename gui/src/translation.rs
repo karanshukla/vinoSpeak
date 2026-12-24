@@ -116,9 +116,10 @@ pub fn used_by_vinowhisper(model: &Path) -> bool {
             .any(|c| c.as_os_str() == VINOWHISPER_FLATPAK)
 }
 
-fn run(vinospeak: &Path, flag: &str) -> Result<String> {
+/// vinospeak run with `arguments` to its end: what it printed, or its last word on why it failed.
+pub fn run(vinospeak: &Path, arguments: &[&str]) -> Result<String> {
     let out = Command::new(vinospeak)
-        .arg(flag)
+        .args(arguments)
         .stdin(Stdio::null())
         .output()
         .context(speech::NOT_RUNNABLE)?;
@@ -133,12 +134,12 @@ fn run(vinospeak: &Path, flag: &str) -> Result<String> {
 
 /// `vinospeak --download-translation-model`: what it said, or why it failed.
 pub fn download(vinospeak: &Path) -> Result<String> {
-    run(vinospeak, "--download-translation-model")
+    run(vinospeak, &["--download-translation-model"])
 }
 
 /// `vinospeak --delete-translation-model`.
 pub fn delete(vinospeak: &Path) -> Result<String> {
-    run(vinospeak, "--delete-translation-model")
+    run(vinospeak, &["--delete-translation-model"])
 }
 
 #[cfg(test)]
