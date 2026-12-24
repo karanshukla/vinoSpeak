@@ -1295,9 +1295,9 @@ fn a_german_voice_is_offered_once_settings_downloaded_it() {
     wait_for(&mut h, "Downloads 166 MB.");
     assert!(!scratch.read("calls").contains("--download-voice"));
     h.get_by_role_and_label(Role::Button, "Cancel").click();
-    wait_for(&mut h, "male · 166 MB download.");
+    wait_for(&mut h, "Male · 166 MB download.");
     download_martin(&mut h);
-    wait_for(&mut h, "male · 4 MB on disk.");
+    wait_for(&mut h, "Male · 4 MB on disk.");
     assert!(shows(&h, "Downloaded dm_martin."));
     assert!(voice_ids(&h).contains(&"dm_martin".to_owned()));
     assert!(!voice_ids(&h).contains(&"df_victoria".to_owned()));
@@ -1318,7 +1318,7 @@ fn deleting_the_german_voice_in_use_goes_back_to_heart() {
     let scratch = Scratch::new();
     let mut h = settings_with_a_model(&scratch);
     download_martin(&mut h);
-    wait_for(&mut h, "male · 4 MB on disk.");
+    wait_for(&mut h, "Male · 4 MB on disk.");
     h.state_mut().voice = voices::voice("dm_martin").unwrap();
     h.get_by_role_and_label(Role::Button, "Delete Martin")
         .click();
@@ -1341,10 +1341,13 @@ fn the_picker_leads_to_the_german_voices_until_both_are_there() {
     wait_for(&mut h, "German voices");
     assert_eq!(h.state().page, super::Page::Settings);
 
-    let mut h = notes_window(&scratch, "Read me.");
-    for v in &mut h.state_mut().german.voices {
-        v.downloaded = true;
+    for name in ["victoria", "martin"] {
+        let dir = scratch.0.join(format!("cache/kokoro-82m-german-{name}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".vinospeak-verified"), "").unwrap();
     }
+    let mut h = notes_window(&scratch, "Read me.");
+    h.state_mut().refresh_german();
     h.get_by_label("Voice").click();
     h.run();
     assert!(h.query_by_label("Get German voices…").is_none());
@@ -2180,7 +2183,7 @@ fn settings_clears_cached_music_models() {
     std::fs::create_dir_all(&music_dir).unwrap();
     std::fs::write(music_dir.join("model.bin"), vec![0; 2_000_000]).unwrap();
 
-    let mut h = window_sized(&scratch, FakeIndex::default(), 1100.0);
+    let mut h = tall_window(&scratch, FakeIndex::default());
     h.get_by_role_and_label(Role::Tab, "Settings").click();
     wait_for(&mut h, "Music models");
     h.run();

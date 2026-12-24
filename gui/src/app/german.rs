@@ -57,6 +57,14 @@ impl German {
 }
 
 impl GermanVoice {
+    fn gender(&self) -> &'static str {
+        if self.voice.gender == "female" {
+            "Female"
+        } else {
+            "Male"
+        }
+    }
+
     /// The line under the row's title.
     fn help(&self) -> String {
         let size = model_cache::size(self.download_bytes);
@@ -76,10 +84,10 @@ impl GermanVoice {
             Some(Step::Deleting) => String::new(),
             None if self.downloaded => format!(
                 "{} · {} on disk.",
-                self.voice.gender,
+                self.gender(),
                 model_cache::size(self.bytes)
             ),
-            None => format!("{} · {size} download.", self.voice.gender),
+            None => format!("{} · {size} download.", self.gender()),
         }
     }
 
@@ -204,7 +212,7 @@ mod tests {
     #[test]
     fn a_row_says_what_a_download_costs_before_it_starts() {
         let mut v = martin();
-        assert_eq!(v.help(), "male · 166 MB download.");
+        assert_eq!(v.help(), "Male · 166 MB download.");
         v.step = Some(Step::ConfirmDownload);
         assert_eq!(v.help(), "Downloads 166 MB.");
     }
