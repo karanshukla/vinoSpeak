@@ -1624,6 +1624,19 @@ fn space_in_the_search_box_is_typed_not_a_pause() {
 }
 
 #[test]
+fn space_on_a_focused_control_does_not_pause_the_reading() {
+    let scratch = Scratch::new();
+    let mut h = notes_window(&scratch, "A long read.");
+    h.get_by_role_and_label(Role::Button, "Read aloud").click();
+    wait_for(&mut h, "Stop");
+    h.get_by_role_and_label(Role::Button, "Files").focus();
+    h.run_steps(3);
+    h.key_press(egui::Key::Space);
+    h.run_steps(3);
+    assert!(h.state().reading.as_ref().unwrap().paused_at.is_none());
+}
+
+#[test]
 fn the_media_controls_show_and_drive_the_reading() {
     use crate::mpris::{Command, Status};
     let scratch = Scratch::new();
@@ -2047,7 +2060,11 @@ fn controls_in_a_row_read_left_to_right() {
     assert!(hint_left(&h, "Start") < hint_left(&h, "End"));
     assert!(left(&h, "Play") < left(&h, "Loop"));
     assert!(left(&h, "Loop") < left(&h, "Export mix…"));
-    assert!(left(&h, "Solo") < left(&h, "Export…"));
+    assert!(left(&h, "Solo Drums") < left(&h, "Export… Drums"));
+    assert!(
+        h.query_by_role_and_label(Role::Slider, "Stem playback position")
+            .is_some()
+    );
     let volume = h
         .query_all_by_role(Role::Slider)
         .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
@@ -2101,7 +2118,7 @@ fn separate_page_separates_stems_and_sends_solo_mute_gains() {
     h.run();
     assert!(shows(&h, "Vocals"));
 
-    h.query_all_by_label("Solo").next().unwrap().click();
+    h.get_by_label("Solo Drums").click();
     h.run();
     let deadline = Instant::now() + Duration::from_secs(5);
     while !scratch.read("calls").contains(r#""op":"gains""#) {

@@ -109,6 +109,13 @@ fn piano_roll(ui: &mut egui::Ui, notes: &[DetectedNote], playhead: Option<f64>) 
     let p = theme::palette(ui.ctx());
     let width = ui.available_width().max(120.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(width, PIANO_ROLL_HEIGHT), Sense::hover());
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Image,
+            true,
+            format!("Piano roll: {} notes", notes.len()),
+        )
+    });
     if !ui.is_rect_visible(rect) {
         return;
     }
