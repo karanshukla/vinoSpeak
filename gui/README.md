@@ -30,7 +30,7 @@ On Fedora Atomic or openSUSE Aeon, pass `--gui` to the top-level installer to
 fetch the prebuilt release binary without Cargo:
 
 ```bash
-curl -fsSL https://github.com/karanshukla/vinoSpeak/releases/latest/download/install.sh | bash -s -- --gui
+curl -fsSL https://github.com/karanshukla/vinoSpeak/releases/latest/download/install.sh | bash
 ```
 
 To build from a checkout on an image-based distro, run `install.sh` inside a
