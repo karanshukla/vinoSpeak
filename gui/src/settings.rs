@@ -23,6 +23,8 @@ pub struct Settings {
     pub api: Option<bool>,
     /// Whether the desktop's title bar replaces the window's own.
     pub system_title_bar: Option<bool>,
+    /// Whether the desktop's colours replace vinoSpeak's.
+    pub system_colors: Option<bool>,
 }
 
 /// `$XDG_CONFIG_HOME`, else `~/.config`, then `vinospeak`: where vinospeak
@@ -73,13 +75,23 @@ pub fn load(path: &Path) -> Settings {
         subtitles: flag("subtitles"),
         api: flag("api"),
         system_title_bar: flag("system_title_bar"),
+        system_colors: flag("system_colors"),
     }
 }
 
-/// Whether the saved choice is the desktop's title bar, asked before the
-/// window opens.
-pub fn system_title_bar() -> bool {
-    path().is_some_and(|path| load(&path).system_title_bar == Some(true))
+/// What the window takes from the desktop, asked before it opens.
+pub struct Look {
+    pub system_title_bar: bool,
+    pub system_colors: bool,
+}
+
+pub fn saved_look() -> Look {
+    let saved = path().map(|path| load(&path));
+    let on = |choice: fn(&Settings) -> Option<bool>| saved.as_ref().and_then(choice) == Some(true);
+    Look {
+        system_title_bar: on(|saved| saved.system_title_bar),
+        system_colors: on(|saved| saved.system_colors),
+    }
 }
 
 /// Written whole beside the old file then renamed over it, so a crash
@@ -99,6 +111,7 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
         "subtitles": settings.subtitles,
         "api": settings.api,
         "system_title_bar": settings.system_title_bar,
+        "system_colors": settings.system_colors,
     });
     let partial = path.with_extension("json.partial");
     std::fs::write(&partial, format!("{text:#}\n"))?;
@@ -130,6 +143,7 @@ mod tests {
             subtitles: Some(true),
             api: Some(false),
             system_title_bar: Some(true),
+            system_colors: Some(true),
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), settings);
@@ -150,6 +164,7 @@ mod tests {
             subtitles: None,
             api: None,
             system_title_bar: None,
+            system_colors: None,
         };
         assert_eq!(load(&path), nothing);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();

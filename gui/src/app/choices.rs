@@ -58,6 +58,7 @@ impl App {
             self.api_on = true;
         }
         self.system_title_bar = saved.system_title_bar == Some(true);
+        self.system_colors = saved.system_colors == Some(true);
         self.saved = Some(self.choices());
         self.settings = Some(path);
     }
@@ -74,6 +75,7 @@ impl App {
             subtitles: Some(self.save_subtitles),
             api: Some(self.api_on),
             system_title_bar: Some(self.system_title_bar),
+            system_colors: Some(self.system_colors),
         }
     }
 

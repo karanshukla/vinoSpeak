@@ -46,7 +46,8 @@ fn main() -> ExitCode {
         println!("vinospeak-gui {}", version::VERSION);
         return ExitCode::SUCCESS;
     }
-    let app_title_bar = vino_ui::window::app_title_bar_unless(settings::system_title_bar());
+    let look = settings::saved_look();
+    let app_title_bar = vino_ui::window::app_title_bar_unless(look.system_title_bar);
     let options = vino_ui::eframe::NativeOptions {
         viewport: vino_ui::window::viewport(
             egui::ViewportBuilder::default()
@@ -68,6 +69,7 @@ fn main() -> ExitCode {
         options,
         Box::new(|cc| {
             vino_ui::theme::install(&cc.egui_ctx);
+            vino_ui::theme::use_system_colours(&cc.egui_ctx, look.system_colors);
             let mut app = app::App::new();
             app.app_title_bar = app_title_bar;
             app.show_on_the_bus(&cc.egui_ctx);

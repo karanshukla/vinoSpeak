@@ -201,6 +201,8 @@ pub struct App {
     pub app_title_bar: bool,
     /// Settings' System title bar switch.
     system_title_bar: bool,
+    /// Settings' System colors switch.
+    system_colors: bool,
     text_scale: Option<f32>,
     /// Settings or About in place of the reader, until a file is picked.
     page: Page,
@@ -329,6 +331,7 @@ impl App {
             kde_header: None,
             app_title_bar: false,
             system_title_bar: false,
+            system_colors: false,
             text_scale: None,
             page: Page::Reader,
             listing: false,
