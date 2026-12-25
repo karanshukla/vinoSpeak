@@ -9,7 +9,9 @@ curl -fsSL https://github.com/karanshukla/vinoSpeak/releases/latest/download/ins
 vinospeak "Hello."
 ```
 
-Pass `-s -- --gui` after `bash` to install the desktop window too. The script
+Pass `-s -- --gui` after `bash` to install the desktop window too, or
+`-s -- --no-gui` to leave it out or remove it. With neither, a new install gets
+only the commands and an upgrade keeps what you have. The script
 verifies release wheels against `SHA256SUMS` and installs with a managed Python
 via [uv](https://docs.astral.sh/uv/).
 

@@ -7,6 +7,8 @@
 #
 #   vN          that release instead of the newest
 #   --gui       also the window (find a file with vinoSearch, listen to it)
+#   --no-gui    only the commands, the default for a new install; removes the
+#               window if it's there
 #   --uninstall remove vinospeak, the window, this script's copy and the
 #               downloaded model (vinoPop's read-aloud downloads it again)
 #
@@ -76,13 +78,14 @@ fetch() {
 }
 
 main() {
-    local tag="${VINO_UPDATE_TAG:-}" gui=0 uninstall=0 arg
+    local tag="${VINO_UPDATE_TAG:-}" gui="" uninstall=0 arg
     for arg in "$@"; do
         case "$arg" in
             v[0-9]*) tag="$arg" ;;
             --gui) gui=1 ;;
+            --no-gui) gui=0 ;;
             --uninstall) uninstall=1 ;;
-            -h|--help) sed -n '2,21p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+            -h|--help) sed -n '2,23p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
             *) die "unknown option: $arg" ;;
         esac
     done
@@ -107,10 +110,13 @@ main() {
     for tool in curl tar sha256sum awk; do
         command -v "$tool" >/dev/null || die "missing $tool: install it, then run this again"
     done
-    # An upgrade keeps the window where it's installed, a source build of it
-    # included.
+    # With neither option, an upgrade keeps the window where it's installed, a
+    # source build of it included.
     local cargo_gui="${CARGO_HOME:-$HOME/.cargo}/bin/vinospeak-gui"
-    [ -x "$BIN/vinospeak-gui" ] || [ -x "$cargo_gui" ] && gui=1
+    if [ -z "$gui" ]; then
+        gui=0
+        if [ -x "$BIN/vinospeak-gui" ] || [ -x "$cargo_gui" ]; then gui=1; fi
+    fi
     if [ "$gui" = 1 ] && [ "$(uname -m)" != x86_64 ]; then
         die "the window's release binary is x86_64 only; build it from a checkout (gui/install.sh)"
     fi
@@ -173,6 +179,13 @@ main() {
             cargo uninstall vinospeak-gui 2>/dev/null || rm -f "$cargo_gui"
             echo "removed the source build $cargo_gui"
         fi
+    elif [ -e "$BIN/vinospeak-gui" ] || [ -e "$cargo_gui" ]; then
+        say "Removing the window"
+        rm -f "$BIN/vinospeak-gui" "$DESKTOP" "$ICON"
+        if [ -e "$cargo_gui" ]; then
+            cargo uninstall vinospeak-gui 2>/dev/null || rm -f "$cargo_gui"
+        fi
+        refresh_menu
     fi
 
     install -Dm755 "$WORK/install.sh" "$BIN/vinospeak-upgrade"
