@@ -211,9 +211,10 @@ class GermanVoice:
                 str(directory / "kokoro-e2e.onnx"), device, compile_config(device, directory)
             )
         except RuntimeError as error:
+            detail = (str(error).strip().splitlines() or [str(error)])[-1]
             raise RuntimeError(
                 f"The German voice {voice} did not compile for {device}; "
-                f"try --device CPU. ({str(error).strip().splitlines()[-1]})"
+                f"try --device CPU. ({detail})"
             ) from error
         self._request = compiled.create_infer_request()
 

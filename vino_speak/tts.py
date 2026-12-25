@@ -50,8 +50,8 @@ class Audio:
 def check_translatable(text: str, voice: str, speed: float, translate_to: str) -> None:
     from .translate import target_name
 
-    validate_inputs(text, voice, speed)
     target_name(translate_to)
+    validate_inputs(text, voice, speed, translate_to)
     if ssml.is_ssml(text):
         raise ValueError("SSML can't be translated; give plain text to translate.")
 

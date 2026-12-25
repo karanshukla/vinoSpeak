@@ -1353,6 +1353,45 @@ fn the_picker_leads_to_the_german_voices_until_both_are_there() {
     assert!(h.query_by_label("Get German voices…").is_none());
 }
 
+#[test]
+fn switching_to_a_german_voice_clears_the_blend() {
+    let scratch = Scratch::new();
+    scratch.model();
+    let dir = scratch.0.join("cache/kokoro-82m-german-martin");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(".vinospeak-verified"), "").unwrap();
+
+    let mut h = notes_window(&scratch, "Read me.");
+    h.state_mut().refresh_voices();
+    h.state_mut().blend = voices::voice("bm_george");
+    h.run();
+    assert_eq!(
+        h.get_by_label("Voice").accesskit_node().value().as_deref(),
+        Some("Heart + George")
+    );
+
+    h.get_by_label("Voice").click();
+    h.run();
+    h.get_by_label("Martin  ·  male").click();
+    h.run();
+
+    assert_eq!(h.state().voice.id, "dm_martin");
+    assert!(h.state().blend.is_none());
+    assert_eq!(
+        h.get_by_label("Voice").accesskit_node().value().as_deref(),
+        Some("Martin · male")
+    );
+
+    let settings = scratch.0.join("config/vinospeak/gui.json");
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    std::fs::write(&settings, r#"{"voice": "dm_martin", "blend": "bm_george"}"#).unwrap();
+    let mut loaded = notes_window(&scratch, "Read me.");
+    loaded.state_mut().refresh_voices();
+    loaded.state_mut().remember(settings);
+    assert_eq!(loaded.state().voice.id, "dm_martin");
+    assert!(loaded.state().blend.is_none());
+}
+
 fn settings(scratch: &Scratch) -> Harness<'static, App> {
     let index = FakeIndex::recent(vec![scratch.file("notes.md", "Some notes.")]);
     let mut h = tall_window(scratch, index);

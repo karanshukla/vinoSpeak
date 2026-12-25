@@ -159,6 +159,12 @@ def test_a_voice_that_does_not_compile_names_the_way_out(directory, monkeypatch)
         load("NPU")
 
 
+def test_a_voice_that_does_not_compile_handles_an_empty_error(directory, monkeypatch):
+    monkeypatch.setattr(FakeCore, "error", " ")
+    with pytest.raises(RuntimeError, match=r"for NPU; try --device CPU\. \( \)"):
+        load("NPU")
+
+
 def test_only_the_gpu_is_told_to_keep_full_precision(directory):
     load("GPU")
     load("NPU")
