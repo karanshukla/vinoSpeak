@@ -645,7 +645,7 @@ fn every_reading_goes_to_the_one_worker() {
     }
     let calls = scratch.read("calls");
     assert_eq!(
-        calls.lines().filter(|l| *l == "--serve").count(),
+        calls.lines().filter(|l| l.starts_with("--serve")).count(),
         1,
         "{calls}"
     );
@@ -2266,4 +2266,45 @@ fn the_system_title_bar_is_off_until_switched_on_and_saved() {
         crate::settings::load(&path).system_title_bar == Some(true)
     });
     assert!(!h.state().app_title_bar);
+}
+
+#[test]
+fn device_setting_is_saved_and_passed_to_vinospeak() {
+    let scratch = Scratch::new();
+    let note = scratch.file("note.txt", "Hello from GPU.");
+    let path = scratch.0.join("config/gui.json");
+
+    let mut h = tall_window(&scratch, FakeIndex::default());
+    h.state_mut().remember(path.clone());
+    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    wait_for(&mut h, "Device");
+    h.run();
+
+    for label in ["Auto", "NPU", "GPU", "CPU"] {
+        assert!(
+            h.query_by_role_and_label(Role::RadioButton, label)
+                .is_some(),
+            "missing device option {label}"
+        );
+    }
+
+    h.get_by_role_and_label(Role::RadioButton, "GPU")
+        .click_accesskit();
+    wait_until(&mut h, "device saved", |_| {
+        crate::settings::load(&path).device.as_deref() == Some("GPU")
+    });
+
+    // A fresh window restores GPU and passes --device GPU to the speech worker and music CLI.
+    let mut h2 = tall_window(&scratch, FakeIndex::recent(vec![note]));
+    h2.state_mut().remember(path);
+    h2.run();
+    assert_eq!(h2.state().device, "GPU");
+
+    h2.get_by_role_and_label(Role::Button, "Read aloud").click();
+    wait_for(&mut h2, "Speaking note.txt");
+    let calls = std::fs::read_to_string(scratch.0.join("calls")).unwrap();
+    assert!(
+        calls.contains("--serve --device GPU"),
+        "expected --serve --device GPU in calls:\n{calls}"
+    );
 }

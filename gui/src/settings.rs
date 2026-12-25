@@ -6,6 +6,22 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+pub const DEFAULT_DEVICE: &str = "auto";
+pub const DEVICES: &[(&str, &str)] = &[
+    ("auto", "Auto"),
+    ("NPU", "NPU"),
+    ("GPU", "GPU"),
+    ("CPU", "CPU"),
+];
+
+pub fn normalize_device(raw: &str) -> Option<&'static str> {
+    let trimmed = raw.trim();
+    DEVICES
+        .iter()
+        .map(|(value, _)| *value)
+        .find(|value| value.eq_ignore_ascii_case(trimmed))
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     pub voice: Option<String>,
@@ -21,6 +37,8 @@ pub struct Settings {
     pub subtitles: Option<bool>,
     /// Whether `vinospeak --http` runs while the window is open.
     pub api: Option<bool>,
+    /// OpenVINO device: `auto`, `NPU`, `GPU`, or `CPU`.
+    pub device: Option<String>,
     /// Whether the desktop's title bar replaces the window's own.
     pub system_title_bar: Option<bool>,
     /// Whether the desktop's colours replace vinoSpeak's.
@@ -74,6 +92,7 @@ pub fn load(path: &Path) -> Settings {
         save_format: text("save_format"),
         subtitles: flag("subtitles"),
         api: flag("api"),
+        device: text("device").and_then(|d| normalize_device(&d).map(str::to_owned)),
         system_title_bar: flag("system_title_bar"),
         system_colors: flag("system_colors"),
     }
@@ -110,6 +129,7 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
         "save_format": settings.save_format,
         "subtitles": settings.subtitles,
         "api": settings.api,
+        "device": settings.device,
         "system_title_bar": settings.system_title_bar,
         "system_colors": settings.system_colors,
     });
@@ -142,6 +162,7 @@ mod tests {
             save_format: Some("opus".to_owned()),
             subtitles: Some(true),
             api: Some(false),
+            device: Some("GPU".to_owned()),
             system_title_bar: Some(true),
             system_colors: Some(true),
         };
@@ -163,6 +184,7 @@ mod tests {
             save_format: None,
             subtitles: None,
             api: None,
+            device: None,
             system_title_bar: None,
             system_colors: None,
         };

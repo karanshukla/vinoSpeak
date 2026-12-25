@@ -628,6 +628,7 @@ impl App {
         let generation = self.transcribe.generation;
         let mode = self.transcribe.mode;
         let vinospeak = self.vinospeak.clone();
+        let device = self.device.clone();
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         let prog_tx = tx.clone();
         let prog_ctx = ctx.clone();
@@ -637,6 +638,7 @@ impl App {
                 &vinospeak,
                 &input,
                 mode,
+                &device,
                 output_midi.as_deref(),
                 start,
                 end,
@@ -795,6 +797,7 @@ impl App {
         self.transcribe.checking = true;
         let mode = self.transcribe.mode;
         let vinospeak = self.vinospeak.clone();
+        let device = self.device.clone();
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         let pid = std::process::id();
         std::thread::spawn(move || {
@@ -804,6 +807,7 @@ impl App {
                 &vinospeak,
                 &input,
                 mode,
+                &device,
                 Some(&tmp_midi),
                 start,
                 end,

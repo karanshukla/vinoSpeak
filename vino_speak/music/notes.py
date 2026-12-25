@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .. import devices
 from ..model import compile_properties
 from .audio import load_audio
 from .midi import Note, write_midi
@@ -30,7 +31,7 @@ from .note_creation import (
 if TYPE_CHECKING:
     import numpy as np
 
-DEFAULT_DEVICE = "NPU"
+DEFAULT_DEVICE = devices.AUTO_DEVICE
 DEFAULT_ONSET_THRESHOLD = 0.5
 DEFAULT_FRAME_THRESHOLD = 0.3
 DEFAULT_MIN_NOTE_LENGTH_MS = 127.70
@@ -152,8 +153,9 @@ class NoteTranscriber:
         device: str = DEFAULT_DEVICE,
         model_dir: Path | None = None,
     ) -> None:
+        requested = (device or DEFAULT_DEVICE).strip()
         resolved = ensure_music_model("basic-pitch-npu-ov", BASIC_PITCH_PINS, model_dir=model_dir)
-        core = open_core(device)
+        core = open_core(requested)
 
         try:
             frontend_ir = find_ir(resolved, _FRONTEND_CANDIDATES)
@@ -165,14 +167,17 @@ class NoteTranscriber:
         if frontend_ir is not None and frontend_ir != backbone_ir:
             # Front end stays on CPU: fp16 on NPU/GPU underflows log-CQT.
             self._frontend: Any = core.compile_model(str(frontend_ir), "CPU")
-            self._backbone: Any = core.compile_model(
-                str(backbone_ir), device, compile_properties(device)
-            )
         else:
             self._frontend = None
-            self._backbone = core.compile_model(
-                str(backbone_ir), device, compile_properties(device)
-            )
+
+        self._backbone: Any
+        self.device, self._backbone = devices.first_working(
+            requested,
+            lambda candidate: core.compile_model(
+                str(backbone_ir), candidate, compile_properties(candidate)
+            ),
+            available_devices=getattr(core, "available_devices", None),
+        )
 
     def _infer_window(self, chunk: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         import numpy

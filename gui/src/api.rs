@@ -38,13 +38,13 @@ pub struct ApiServer {
 
 impl ApiServer {
     /// Start it loading; `wake` is called for each event, to repaint.
-    /// `VINOSPEAK_GUI_DEVICE` picks the device, as for the worker.
-    pub fn start(vinospeak: &Path, wake: impl Fn() + Send + 'static) -> Result<Self> {
+    /// `VINOSPEAK_GUI_DEVICE` overrides `device`, as for the worker.
+    pub fn start(vinospeak: &Path, device: &str, wake: impl Fn() + Send + 'static) -> Result<Self> {
         let mut cmd = Command::new(vinospeak);
-        cmd.arg("--http").arg(PORT.to_string());
-        if let Some(device) = std::env::var_os("VINOSPEAK_GUI_DEVICE").filter(|d| !d.is_empty()) {
-            cmd.arg("--device").arg(device);
-        }
+        cmd.arg("--http")
+            .arg(PORT.to_string())
+            .arg("--device")
+            .arg(crate::speech::resolved_device(device));
         let mut child = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::null())

@@ -38,7 +38,8 @@ impl App {
         match (self.api_on, self.api.is_some()) {
             (true, false) if !matches!(self.api_state, ApiState::Failed(_)) => {
                 let ctx = ctx.clone();
-                match ApiServer::start(&self.vinospeak, move || ctx.request_repaint()) {
+                match ApiServer::start(&self.vinospeak, &self.device, move || ctx.request_repaint())
+                {
                     Ok(server) => {
                         self.api = Some(server);
                         self.api_state = ApiState::Starting;

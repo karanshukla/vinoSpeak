@@ -230,6 +230,8 @@ pub struct App {
     api_on: bool,
     api: Option<crate::api::ApiServer>,
     api_state: api::ApiState,
+    /// OpenVINO device passed to vinospeak (`auto`, `NPU`, `GPU`, or `CPU`).
+    device: String,
     /// The window as a media player on the session bus, and what it is asked.
     media: Option<(crate::mpris::Media, mpsc::Receiver<crate::mpris::Command>)>,
     /// The shown separation page's state; `other_separate` is the other page's.
@@ -350,6 +352,7 @@ impl App {
             api_on: false,
             api: None,
             api_state: api::ApiState::Off,
+            device: crate::settings::DEFAULT_DEVICE.to_owned(),
             media: None,
             separate: separate::SeparateState::new(separate::Kind::Stems),
             other_separate: separate::SeparateState::new(separate::Kind::Vocals),

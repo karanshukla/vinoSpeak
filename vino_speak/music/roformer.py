@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .. import devices
 from .models import MELROFORMER_PINS, compile_config, ensure_music_model, open_core
 from .stft import istft, stft
 
@@ -19,7 +20,7 @@ if TYPE_CHECKING:
     import numpy as np
 
 STEMS = ("vocals", "instrumental")
-DEFAULT_DEVICE = "NPU"
+DEFAULT_DEVICE = devices.AUTO_DEVICE
 DEFAULT_OVERLAP = 0.5
 N_FFT = 2048
 HOP_LENGTH = 441
@@ -49,12 +50,18 @@ class VocalSeparator:
     def __init__(self, *, device: str | None = None, model_dir: Path | None = None) -> None:
         import numpy as np
 
-        device = device or DEFAULT_DEVICE
+        requested = (device or DEFAULT_DEVICE).strip()
         directory = ensure_music_model(
             "melroformer-vocals-ov", MELROFORMER_PINS, model_dir=model_dir
         )
-        core = open_core(device)
-        self._net = core.compile_model(str(directory / IR), device, compile_config(device))
+        core = open_core(requested)
+        self.device, self._net = devices.first_working(
+            requested,
+            lambda candidate: core.compile_model(
+                str(directory / IR), candidate, compile_config(candidate)
+            ),
+            available_devices=getattr(core, "available_devices", None),
+        )
         self.frames = _static_frames(self._net)
         self.chunk_samples = (self.frames - 1) * HOP_LENGTH
         self._freq_indices = np.load(directory / FREQ_INDICES)

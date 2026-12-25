@@ -7,9 +7,9 @@ import pytest
 from vino_speak import cli, model, tts
 
 
-def test_parser_defaults_to_npu():
+def test_parser_defaults_to_auto():
     arguments = cli.build_parser().parse_args(["Hello"])
-    assert arguments.device == "NPU"
+    assert arguments.device == "auto"
     assert arguments.voice is None
     assert arguments.model_dir is None
 

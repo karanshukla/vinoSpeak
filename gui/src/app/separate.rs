@@ -605,6 +605,7 @@ impl App {
         let model = self.separate.model;
         let output_dir = stem_output_dir(&input, model);
         let vinospeak = self.vinospeak.clone();
+        let device = self.device.clone();
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         let prog_tx = tx.clone();
         let prog_ctx = ctx.clone();
@@ -615,6 +616,7 @@ impl App {
                 &input,
                 &output_dir,
                 model,
+                &device,
                 start,
                 end,
                 cancel,
