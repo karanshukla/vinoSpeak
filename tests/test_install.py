@@ -75,3 +75,20 @@ def test_uninstall_follows_xdg_cache_home(home):
 
 def test_uninstall_without_a_model_is_fine(home):
     assert "removed" in uninstall(home)
+
+
+@pytest.mark.parametrize("flag", ["--help", "-h"])
+@pytest.mark.parametrize("piped", [False, True], ids=["file", "piped"])
+def test_help_lists_the_options_and_changes_nothing(tmp_path, flag, piped):
+    command = ["bash", "-s", "--"] if piped else ["bash", str(SCRIPT)]
+    result = subprocess.run(
+        [*command, "--uninstall", flag],
+        input=SCRIPT.read_text(encoding="utf-8") if piped else "",
+        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    for option in ("vN", "--gui", "--no-gui", "--uninstall", "--help"):
+        assert option in result.stdout
+    assert list(tmp_path.iterdir()) == []

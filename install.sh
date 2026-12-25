@@ -3,15 +3,7 @@
 #
 #   curl -fsSL https://github.com/karanshukla/vinoSpeak/releases/latest/download/install.sh | bash
 #
-# Options go after `bash -s --`, e.g. `| bash -s -- --no-gui`:
-#
-#   vN          that release instead of the newest
-#   --no-gui    only the commands: no window, removing it if it's there
-#   --gui       add the window to an install that left it out
-#               With neither, a new install gets it and an upgrade keeps
-#               what's there
-#   --uninstall remove vinospeak, the window, this script's copy and the
-#               downloaded model (vinoPop's read-aloud downloads it again)
+# Options go after `bash -s --`, e.g. `| bash -s -- --no-gui`; --help lists them.
 #
 # It downloads the release's SHA256SUMS, then the wheel (and the window's
 # tarball) and refuses anything not listed there or not matching. The wheel
@@ -78,6 +70,25 @@ fetch() {
         || die "$1 doesn't match the release's SHA256SUMS. Nothing more was installed."
 }
 
+# Not read from the header above: piped into bash, $0 is the shell.
+usage() {
+    cat <<'EOF'
+Usage: vinospeak-upgrade [OPTIONS]
+       curl -fsSL https://github.com/karanshukla/vinoSpeak/releases/latest/download/install.sh | bash -s -- [OPTIONS]
+
+Installs or upgrades vinoSpeak from a GitHub release, for this user.
+
+  vN           that release instead of the newest
+  --no-gui     only the commands: no window, removing it if it's there
+  --gui        add the window to an install that left it out
+               With neither, a new install gets it and an upgrade keeps
+               what's there.
+  --uninstall  remove vinospeak, the window, this script's copy and the
+               downloaded model (vinoPop's read-aloud downloads it again)
+  -h, --help   print this and change nothing
+EOF
+}
+
 main() {
     local tag="${VINO_UPDATE_TAG:-}" gui="" uninstall=0 arg
     for arg in "$@"; do
@@ -86,7 +97,7 @@ main() {
             --gui) gui=1 ;;
             --no-gui) gui=0 ;;
             --uninstall) uninstall=1 ;;
-            -h|--help) sed -n '2,24p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+            -h|--help) usage; exit 0 ;;
             *) die "unknown option: $arg" ;;
         esac
     done
