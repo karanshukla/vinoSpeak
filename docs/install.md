@@ -9,9 +9,9 @@ curl -fsSL https://github.com/karanshukla/vinoSpeak/releases/latest/download/ins
 vinospeak "Hello."
 ```
 
-Pass `-s -- --gui` after `bash` to install the desktop window too, or
-`-s -- --no-gui` to leave it out or remove it. With neither, a new install gets
-only the commands and an upgrade keeps what you have. The script
+The desktop window comes with it on `x86_64`. Add `-s -- --no-gui` after `bash`
+to leave it out. An upgrade keeps what you have, and `vinospeak-upgrade --gui`
+or `--no-gui` adds or removes the window. The script
 verifies release wheels against `SHA256SUMS` and installs with a managed Python
 via [uv](https://docs.astral.sh/uv/).
 
@@ -53,7 +53,7 @@ uv tool install --constraints constraints.txt .
 
 ## Desktop window
 
-Passing `--gui` to the release installer downloads the prebuilt `x86_64` binary.
+The release installer downloads the prebuilt `x86_64` binary.
 To build from a checkout instead, install [Rust](https://rustup.rs) and run
 `gui/install.sh`:
 

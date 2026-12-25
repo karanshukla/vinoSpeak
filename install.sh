@@ -3,12 +3,13 @@
 #
 #   curl -fsSL https://github.com/karanshukla/vinoSpeak/releases/latest/download/install.sh | bash
 #
-# Options go after `bash -s --`, e.g. `| bash -s -- --gui`:
+# Options go after `bash -s --`, e.g. `| bash -s -- --no-gui`:
 #
 #   vN          that release instead of the newest
-#   --gui       also the window (find a file with vinoSearch, listen to it)
-#   --no-gui    only the commands, the default for a new install; removes the
-#               window if it's there
+#   --no-gui    only the commands: no window, removing it if it's there
+#   --gui       add the window to an install that left it out
+#               With neither, a new install gets it and an upgrade keeps
+#               what's there
 #   --uninstall remove vinospeak, the window, this script's copy and the
 #               downloaded model (vinoPop's read-aloud downloads it again)
 #
@@ -18,7 +19,7 @@
 # checked against a hash pinned below, if it isn't installed). The window
 # goes in ~/.local/bin with its app menu entry. It also keeps a checked copy
 # of this script as vinospeak-upgrade, which the window's Update button runs
-# with VINO_UPDATE_TAG set; an upgrade keeps the window if it's installed.
+# with VINO_UPDATE_TAG set.
 #
 # No sudo: everything goes in your home. From a checkout, see docs/install.md.
 
@@ -85,7 +86,7 @@ main() {
             --gui) gui=1 ;;
             --no-gui) gui=0 ;;
             --uninstall) uninstall=1 ;;
-            -h|--help) sed -n '2,23p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+            -h|--help) sed -n '2,24p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
             *) die "unknown option: $arg" ;;
         esac
     done
@@ -110,12 +111,16 @@ main() {
     for tool in curl tar sha256sum awk; do
         command -v "$tool" >/dev/null || die "missing $tool: install it, then run this again"
     done
-    # With neither option, an upgrade keeps the window where it's installed, a
-    # source build of it included.
+    # A source build of the window counts as having it.
     local cargo_gui="${CARGO_HOME:-$HOME/.cargo}/bin/vinospeak-gui"
     if [ -z "$gui" ]; then
-        gui=0
-        if [ -x "$BIN/vinospeak-gui" ] || [ -x "$cargo_gui" ]; then gui=1; fi
+        gui=1
+        if [ "$(uname -m)" != x86_64 ]; then
+            gui=0
+            echo "No window: its release binary is x86_64 only. Build it from a checkout (gui/install.sh)."
+        elif [ -e "$BIN/vinospeak" ] && [ ! -x "$BIN/vinospeak-gui" ] && [ ! -x "$cargo_gui" ]; then
+            gui=0
+        fi
     fi
     if [ "$gui" = 1 ] && [ "$(uname -m)" != x86_64 ]; then
         die "the window's release binary is x86_64 only; build it from a checkout (gui/install.sh)"

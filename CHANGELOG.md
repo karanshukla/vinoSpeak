@@ -12,7 +12,7 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 
 ### Added
 
-- `install.sh --no-gui`, and `vinospeak-upgrade --no-gui` to remove the window from an install that has it. All the vino apps' installers now take `--gui` and `--no-gui`.
+- `install.sh` installs the window by default. `--no-gui` leaves it out, and `vinospeak-upgrade --no-gui` removes it. An upgrade keeps what you have. All the vino apps' installers now take `--gui` and `--no-gui`.
 
 ## [1.5.0] - 2026-12-22
 

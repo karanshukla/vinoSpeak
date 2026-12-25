@@ -22,10 +22,10 @@ vinoSpeak reads your files aloud, from the terminal or a desktop window. It runs
 ## Install
 
 ```bash
-curl -fsSL https://github.com/karanshukla/vinoSpeak/releases/latest/download/install.sh | bash -s -- --gui
+curl -fsSL https://github.com/karanshukla/vinoSpeak/releases/latest/download/install.sh | bash
 ```
 
-No `sudo` needed. For the terminal command without the window, use `-s -- --no-gui` instead.
+No `sudo` needed. You get the window too. For the terminal command without it, add `-s -- --no-gui` after `bash`.
 
 | To | Run |
 |---|---|

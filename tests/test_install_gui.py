@@ -17,6 +17,9 @@ WINDOW = (
     ".local/share/icons/hicolor/scalable/apps/dev.vinospeak.Listen.svg",
 )
 
+# Leaves the command a real `uv tool install` would.
+UV = 'mkdir -p "$HOME/.local/bin" && touch "$HOME/.local/bin/vinospeak"'
+
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 
 
@@ -43,7 +46,7 @@ def install(tmp_path):
     stubs = tmp_path / "stubs"
     home.mkdir()
     stubs.mkdir()
-    for tool, body in {"uv": "", "uname": "echo x86_64", "id": "echo 1000"}.items():
+    for tool, body in {"uv": UV, "uname": "echo x86_64", "id": "echo 1000"}.items():
         (stubs / tool).write_text(f"#!/bin/sh\n{body}\n")
         (stubs / tool).chmod(0o755)
 
@@ -71,9 +74,12 @@ def has_window(home: Path) -> bool:
     return found.pop()
 
 
-@pytest.mark.parametrize("args", [(), ("--no-gui",)])
-def test_a_new_install_has_no_window_unless_asked(install, args):
-    assert not has_window(install(*args))
+def test_a_new_no_gui_install_has_no_window(install):
+    assert not has_window(install("--no-gui"))
+
+
+def test_a_new_install_has_the_window_by_default(install):
+    assert has_window(install())
 
 
 def test_an_upgrade_keeps_the_window_or_its_absence(install):
