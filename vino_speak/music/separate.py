@@ -81,11 +81,6 @@ def _triangular_weight(length: int, power: float = 1.0) -> np.ndarray:
     return np.asarray(weight, dtype=np.float32)
 
 
-def default_device(model_name: str) -> str:
-    """NPU where the whole model compiles for it or has a split, GPU otherwise."""
-    return "NPU" if model_name in SPLIT_MODELS or model_name == ROFORMER else "GPU"
-
-
 def device_order(model_name: str) -> tuple[str, ...]:
     """Fallback order for `model_name` (`htdemucs_6s` has no NPU split)."""
     return (
@@ -159,34 +154,26 @@ class Separator:
         self.stems = MODELS[model_name]
         resolved_dir = ensure_music_model("htdemucs-ov", HTDEMUCS_PINS, model_dir=model_dir)
         core = open_core(requested)
-        order = device_order(model_name)
-        avail = getattr(core, "available_devices", None)
-        last_error: RuntimeError | None = None
-        shaped: Any = None
-        for candidate in devices.candidates(requested, order=order, available_devices=avail):
-            try:
-                if candidate.upper().startswith("NPU"):
-                    transformer_device = _transformer_device(core)
-                    encoder, transformer, decoder = (
-                        core.compile_model(str(resolved_dir / piece), dev, compile_config(dev))
-                        for piece, dev in zip(
-                            SPLIT_PIECES, ("NPU", transformer_device, "NPU"), strict=True
-                        )
+
+        def build(candidate: str) -> tuple[Any, Any]:
+            if candidate.upper().startswith("NPU"):
+                encoder, transformer, decoder = (
+                    core.compile_model(str(resolved_dir / piece), dev, compile_config(dev))
+                    for piece, dev in zip(
+                        SPLIT_PIECES, ("NPU", _transformer_device(core), "NPU"), strict=True
                     )
-                    self._forward = _split_graph(encoder, transformer, decoder)
-                    shaped = encoder
-                else:
-                    ir_path = find_ir(resolved_dir, _ir_candidates(model_name))
-                    shaped = core.compile_model(str(ir_path), candidate, compile_config(candidate))
-                    self._forward = _whole_graph(shaped)
-            except RuntimeError as error:
-                last_error = error
-                continue
-            self.device = candidate
-            break
-        else:
-            assert last_error is not None
-            raise last_error
+                )
+                return encoder, _split_graph(encoder, transformer, decoder)
+            ir_path = find_ir(resolved_dir, _ir_candidates(model_name))
+            whole = core.compile_model(str(ir_path), candidate, compile_config(candidate))
+            return whole, _whole_graph(whole)
+
+        self.device, (shaped, self._forward) = devices.first_working(
+            requested,
+            build,
+            order=device_order(model_name),
+            available_devices=getattr(core, "available_devices", None),
+        )
         fallback_samples = round(segment_s * SAMPLE_RATE)
         self.segment_samples = _static_segment_samples(shaped, fallback_samples)
 

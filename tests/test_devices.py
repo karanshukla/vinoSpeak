@@ -11,9 +11,11 @@ from vino_speak import devices, ovfetch, translate, tts
 
 @pytest.fixture(autouse=True)
 def _clear_device_cache():
-    devices.available.cache_clear()
+    # Held here: a test's monkeypatch may still be in place at teardown.
+    available = devices.available
+    available.cache_clear()
     yield
-    devices.available.cache_clear()
+    available.cache_clear()
 
 
 def test_importing_vino_speak_and_devices_does_not_import_openvino_or_numpy():
@@ -56,11 +58,23 @@ def test_candidates_explicit_device_keeps_fallback_tail():
     assert devices.candidates("CPU", available_devices=["CPU", "GPU.0", "NPU"]) == ["CPU"]
 
 
-def test_pick_returns_first_candidate():
-    assert devices.pick("auto", available_devices=["CPU", "GPU.0", "NPU"]) == "NPU"
-    assert devices.pick("auto", available_devices=["CPU", "GPU.0"]) == "GPU"
-    assert devices.pick("auto", available_devices=["CPU"]) == "CPU"
-    assert devices.pick("GPU", available_devices=["CPU", "GPU.0", "NPU"]) == "GPU"
+def test_first_working_says_what_it_passed_over(caplog):
+    def build(device):
+        if device == "NPU":
+            raise RuntimeError("Exception from core.cpp:1\nno compiler")
+        return f"on {device}"
+
+    found = devices.first_working("NPU", build, available_devices=["CPU", "GPU.0", "NPU"])
+    assert found == ("GPU", "on GPU")
+    assert caplog.messages == ["The model did not load on NPU: no compiler"]
+
+
+def test_first_working_raises_the_last_error_when_nothing_works():
+    def build(device):
+        raise RuntimeError(f"{device} is broken")
+
+    with pytest.raises(RuntimeError, match="CPU is broken"):
+        devices.first_working("auto", build, available_devices=["CPU", "NPU"])
 
 
 def test_available_falls_back_to_cpu_when_openvino_probing_fails(monkeypatch):

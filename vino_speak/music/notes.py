@@ -170,21 +170,14 @@ class NoteTranscriber:
         else:
             self._frontend = None
 
-        avail = getattr(core, "available_devices", None)
-        last_error: RuntimeError | None = None
-        for candidate in devices.candidates(requested, available_devices=avail):
-            try:
-                self._backbone: Any = core.compile_model(
-                    str(backbone_ir), candidate, compile_properties(candidate)
-                )
-            except RuntimeError as error:
-                last_error = error
-                continue
-            self.device = candidate
-            break
-        else:
-            assert last_error is not None
-            raise last_error
+        self._backbone: Any
+        self.device, self._backbone = devices.first_working(
+            requested,
+            lambda candidate: core.compile_model(
+                str(backbone_ir), candidate, compile_properties(candidate)
+            ),
+            available_devices=getattr(core, "available_devices", None),
+        )
 
     def _infer_window(self, chunk: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         import numpy

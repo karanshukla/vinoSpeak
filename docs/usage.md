@@ -181,8 +181,9 @@ vinospeak slow solo.wav --speed 0.5      # slowed clip (needs ffmpeg)
 vinospeak check solo.wav mine.mid        # original, MIDI, then both together
 ```
 
-`separate` uses NPU + GPU for `htdemucs`, GPU for `htdemucs_6s` and the NPU
-for `mel_roformer`. `mel_roformer` (Mel-Band RoFormer) only splits vocals from
+`--device` is `auto` by default: the NPU, then the GPU, then the CPU, moving on
+when a model doesn't load and saying so on stderr. `separate` uses NPU + GPU for
+`htdemucs`, GPU for `htdemucs_6s` and the NPU for `mel_roformer`. `mel_roformer` (Mel-Band RoFormer) only splits vocals from
 everything else, but it keeps screamed or heavily distorted vocals apart from
 the guitars where HTDemucs mixes them up. Its model is a 913 MB download on
 first use, and the first run compiles for the NPU for about 2.5 minutes.

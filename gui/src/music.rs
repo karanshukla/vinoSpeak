@@ -317,6 +317,16 @@ fn run_with_progress(
     Ok(stdout)
 }
 
+/// `htdemucs_6s` doesn't run on the NPU and vinospeak refuses the pair, so an
+/// NPU picked in Settings leaves that model to vinospeak's own choice.
+fn separate_device(model: StemModel, device: &str) -> String {
+    if model == StemModel::Six && device.to_ascii_uppercase().starts_with("NPU") {
+        crate::settings::DEFAULT_DEVICE.to_owned()
+    } else {
+        device.to_owned()
+    }
+}
+
 /// Run `vinospeak separate` and stream JSON progress updates.
 #[allow(clippy::too_many_arguments)]
 pub fn run_separate(
@@ -339,7 +349,7 @@ pub fn run_separate(
             "--model",
             model.cli_name(),
             "--device",
-            &crate::speech::resolved_device(device),
+            &separate_device(model, &crate::speech::resolved_device(device)),
             "--json",
         ]);
     if let Some(s) = start {
@@ -696,6 +706,13 @@ mod tests {
         assert_eq!(parse_time("1:23.5").unwrap(), Some(83.5));
         assert!(parse_time("-1").is_err());
         assert!(parse_time("1:75").is_err());
+    }
+
+    #[test]
+    fn the_six_stem_model_is_never_sent_to_the_npu() {
+        assert_eq!(separate_device(StemModel::Six, "NPU"), "auto");
+        assert_eq!(separate_device(StemModel::Six, "CPU"), "CPU");
+        assert_eq!(separate_device(StemModel::Four, "NPU"), "NPU");
     }
 
     #[test]

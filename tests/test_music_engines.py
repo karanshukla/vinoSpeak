@@ -370,10 +370,10 @@ def test_separator_single_input_and_errors(monkeypatch, tmp_path):
         separate.separate_file(tmp_path / "x.wav", tmp_path, stems=["banjo"])
 
 
-def test_default_device_is_the_npu_only_where_there_is_a_split():
-    assert separate.default_device("htdemucs") == "NPU"
-    assert separate.default_device("htdemucs_6s") == "GPU"
-    assert separate.default_device("mel_roformer") == "NPU"
+def test_the_npu_is_only_in_the_order_of_a_model_that_runs_there():
+    assert separate.device_order("htdemucs") == ("NPU", "GPU", "CPU")
+    assert separate.device_order("htdemucs_6s") == ("GPU", "CPU")
+    assert separate.device_order("mel_roformer") == ("NPU", "GPU", "CPU")
 
 
 def _split_core(tmp_path, available_devices):

@@ -269,25 +269,17 @@ class SmolLM3:
             if device.startswith("NPU"):
                 raise
         self._genai = ov_genai
-        last_error: RuntimeError | None = None
-        for candidate in devices.candidates(device):
-            with_npu = candidate.startswith("NPU")
+
+        def build(candidate: str) -> Any:
             properties: dict[str, Any] = {
                 "CACHE_DIR": str(compile_cache_dir() / candidate),
                 **model.compile_properties(candidate),
             }
-            if with_npu:
+            if candidate.startswith("NPU"):
                 properties.update(NPU_PROPERTIES)
-            try:
-                self._pipe = ov_genai.LLMPipeline(str(directory), candidate, **properties)
-            except RuntimeError as error:
-                last_error = error
-                continue
-            self.device = candidate
-            break
-        else:
-            assert last_error is not None
-            raise last_error
+            return ov_genai.LLMPipeline(str(directory), candidate, **properties)
+
+        self.device, self._pipe = devices.first_working(device, build)
 
     def generate(self, system: str, user: str, max_new_tokens: int) -> tuple[str, bool]:
         tokenizer = self._pipe.get_tokenizer()

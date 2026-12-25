@@ -131,7 +131,7 @@ reads without converting.
   one part is cut between words; the silence there is trimmed, but the voice's
   melody still restarts.
 - **NPU.** Static shapes are what the NPU needs, but no one has run these voices
-  on one yet. A failed compile says to try `--device CPU`.
+  on one yet. A failed compile moves on to the GPU, then the CPU.
 
 On the linuxlab VM's CPU (2026-12-24, one thread, other work running), Whisper
 small misheard 1 word of 104 for each voice, and 6 for Piper's Thorsten. A second of speech took about 4.5 s

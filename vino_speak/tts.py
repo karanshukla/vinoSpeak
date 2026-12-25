@@ -176,24 +176,14 @@ class Synthesizer:
             self._pipeline = self._load()
         self._lock = threading.Lock()
 
-    def _pipeline_for(self, device: str | None = None, **properties: str) -> Any:
-        target = device or self.device
+    def _pipeline_for(self, device: str, **properties: str) -> Any:
         return self._genai.Text2SpeechPipeline(
-            self.model_dir, target, **pipeline_properties(target), **properties
+            self.model_dir, device, **pipeline_properties(device), **properties
         )
 
     def _load(self) -> Any:
-        last_error: RuntimeError | None = None
-        for candidate in devices.candidates(self._requested_device):
-            try:
-                pipeline = self._pipeline_for(candidate)
-            except RuntimeError as error:
-                last_error = error
-                continue
-            self.device = candidate
-            return pipeline
-        assert last_error is not None
-        raise last_error
+        self.device, pipeline = devices.first_working(self._requested_device, self._pipeline_for)
+        return pipeline
 
     def _german_voice(self, voice: str) -> german.GermanVoice:
         voice = voice.strip()
@@ -201,19 +191,11 @@ class Synthesizer:
             raise ValueError(f"Voice '{voice}' isn't one of {', '.join(german.VOICES)}.")
         if voice not in self._german:
             self._phonemizer = self._phonemizer or german.Phonemizer()
-            last_error: RuntimeError | None = None
-            for candidate in devices.candidates(self._requested_device):
-                try:
-                    loaded = german.GermanVoice(voice, candidate, self._ov, self._phonemizer)
-                except RuntimeError as error:
-                    last_error = error
-                    continue
-                self.device = candidate
-                self._german[voice] = loaded
-                break
-            else:
-                assert last_error is not None
-                raise last_error
+            phonemizer = self._phonemizer
+            self.device, self._german[voice] = devices.first_working(
+                self._requested_device,
+                lambda device: german.GermanVoice(voice, device, self._ov, phonemizer),
+            )
         return self._german[voice]
 
     def _generate(self, text: str, voice: str, language: str, speed: float) -> Audio:

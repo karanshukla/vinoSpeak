@@ -5,11 +5,17 @@ Nothing here imports openvino or numpy at module import time.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import logging
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from functools import lru_cache
+from typing import TypeVar
 
 from . import ovfetch
+
+log = logging.getLogger("vinospeak")
+
+Built = TypeVar("Built")
 
 AUTO_DEVICE = "auto"
 DEFAULT_ORDER: tuple[str, ...] = ("NPU", "GPU", "CPU")
@@ -68,10 +74,23 @@ def candidates(
     return result
 
 
-def pick(
-    requested: str = AUTO_DEVICE,
+def first_working(
+    requested: str,
+    build: Callable[[str], Built],
     order: tuple[str, ...] = DEFAULT_ORDER,
     available_devices: Sequence[str] | None = None,
-) -> str:
-    """The first candidate device for `requested`."""
-    return candidates(requested, order=order, available_devices=available_devices)[0]
+) -> tuple[str, Built]:
+    """The first candidate device `build` works on, and what it built. Each
+    one passed over is logged, which goes to stderr; the last error is raised
+    when none works."""
+    failure: RuntimeError | None = None
+    for candidate in candidates(requested, order=order, available_devices=available_devices):
+        try:
+            built = build(candidate)
+        except RuntimeError as error:
+            reason = (str(error).strip().splitlines() or ["unknown error"])[-1]
+            log.warning("The model did not load on %s: %s", candidate, reason)
+            failure = error
+            continue
+        return candidate, built
+    raise failure or RuntimeError("There is no OpenVINO device to run on.")

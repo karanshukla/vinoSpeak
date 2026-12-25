@@ -55,21 +55,13 @@ class VocalSeparator:
             "melroformer-vocals-ov", MELROFORMER_PINS, model_dir=model_dir
         )
         core = open_core(requested)
-        avail = getattr(core, "available_devices", None)
-        last_error: RuntimeError | None = None
-        for candidate in devices.candidates(requested, available_devices=avail):
-            try:
-                self._net = core.compile_model(
-                    str(directory / IR), candidate, compile_config(candidate)
-                )
-            except RuntimeError as error:
-                last_error = error
-                continue
-            self.device = candidate
-            break
-        else:
-            assert last_error is not None
-            raise last_error
+        self.device, self._net = devices.first_working(
+            requested,
+            lambda candidate: core.compile_model(
+                str(directory / IR), candidate, compile_config(candidate)
+            ),
+            available_devices=getattr(core, "available_devices", None),
+        )
         self.frames = _static_frames(self._net)
         self.chunk_samples = (self.frames - 1) * HOP_LENGTH
         self._freq_indices = np.load(directory / FREQ_INDICES)

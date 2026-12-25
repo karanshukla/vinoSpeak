@@ -37,7 +37,7 @@ No `sudo` needed. You get the window too. For the terminal command without it, a
 
 ## Requirements
 
-- An Intel NPU with its driver. No NPU? Pass `--device GPU` or `--device CPU`.
+- An Intel NPU with its driver. Without one it runs on the GPU or CPU.
 - `pw-play`, `paplay` or `aplay` to hear it. Saving to a file needs none of them.
 
 ## Usage
