@@ -1,4 +1,4 @@
-"""`vinospeak-doctor`: what text-to-speech needs from this machine.
+"""`vinospeak doctor` (or `vinospeak-doctor`): what text-to-speech needs from this machine.
 
 Modelled on vinowhisper-doctor and `vinopop --doctor`. Reads, never changes
 anything, and works over SSH and in a bug report (`--json`).
@@ -254,9 +254,9 @@ def collect() -> list[Result]:
     return results
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Check system requirements and diagnostics for vinoSpeak."
+        prog=prog, description="Check system requirements and diagnostics for vinoSpeak."
     )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     arguments = parser.parse_args(argv)

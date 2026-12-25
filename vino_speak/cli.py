@@ -37,8 +37,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vinospeak",
         description="Local text-to-speech on OpenVINO.",
-        epilog="Music subcommands (vinospeak[music]): separate, notes, pitch, check, slow, play. "
-        "Run 'vinospeak <subcommand> --help' for options, or 'vinospeak -- check' to speak a subcommand word.",
+        epilog="'vinospeak doctor [--json]' checks the install. "
+        "Music subcommands (vinospeak[music]): separate, notes, pitch, check, slow, play. "
+        "Run 'vinospeak <subcommand> --help' for options. To speak a subcommand word by itself, "
+        "use 'vinospeak -- doctor' or pipe it to 'vinospeak --file -'.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("text", nargs="?", help="Text to synthesize.")
@@ -450,6 +452,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     from .music import SUBCOMMANDS
 
     raw = list(sys.argv[1:] if argv is None else argv)
+    if raw and raw[0] == "doctor":
+        from . import doctor
+
+        if code := doctor.main(raw[1:], prog="vinospeak doctor"):
+            raise SystemExit(code)
+        return
     if raw and raw[0] in SUBCOMMANDS:
         from .music import cli as music_cli
 
