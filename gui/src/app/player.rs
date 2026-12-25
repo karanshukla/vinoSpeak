@@ -308,8 +308,8 @@ impl App {
         let mut get_german = false;
         {
             let label = match &self.blend {
-                Some(blend) => format!("{} + {}", chosen.name, blend.name),
-                None => format!("{} · {}", chosen.name, chosen.gender),
+                Some(blend) if chosen.blends() => format!("{} + {}", chosen.name, blend.name),
+                _ => format!("{} · {}", chosen.name, chosen.gender),
             };
             let shown = widgets::combo(ui, "voice", label, f32::INFINITY).show_ui(ui, |ui| {
                 ui.set_min_width(220.0);
@@ -340,6 +340,9 @@ impl App {
                 "{}, {} ({})",
                 chosen.accent, chosen.gender, chosen.id
             ));
+        }
+        if !self.voice.blends() {
+            self.blend = None;
         }
         if get_german {
             self.open_settings();

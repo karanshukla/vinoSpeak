@@ -454,6 +454,14 @@ def test_what_cant_be_translated_is_refused_before_the_model_loads(
     assert not (tmp_path / "x").exists()
 
 
+def test_check_translatable_rejects_german_voice_with_non_german_target():
+    with pytest.raises(ValueError, match="speaks only German"):
+        tts.check_translatable("Hello world", "dm_martin", 1.0, "fr-fr")
+    with pytest.raises(ValueError, match="can't translate"):
+        tts.check_translatable("Hello world", "dm_martin", 1.0, "de")
+    tts.check_translatable("Hello world", "af_heart", 1.0, "fr-fr")
+
+
 def test_a_trailing_symbol_kokoro_cant_end_on_is_not_sent(fake_runtime):
     synthesizer = tts.Synthesizer("CPU", fake_runtime)
     synthesizer.synthesize("Hola amigos.»", language="es")

@@ -40,7 +40,9 @@ impl App {
         self.blend = saved
             .blend
             .as_deref()
+            .filter(|_| self.voice.blends())
             .and_then(|id| self.voices.iter().find(|v| v.id == id))
+            .filter(|v| v.blends() && v.id != self.voice.id)
             .cloned();
         if let Some(mix) = saved
             .mix

@@ -126,7 +126,11 @@ impl App {
         });
         ui.ctx()
             .accesskit_node_builder(shown.response.id, |node| node.set_label("Blend with"));
-        if self.blend.as_ref().is_some_and(|b| b.id == self.voice.id) {
+        if self
+            .blend
+            .as_ref()
+            .is_some_and(|b| b.id == self.voice.id || !self.voice.blends() || !b.blends())
+        {
             self.blend = None;
         }
     }
