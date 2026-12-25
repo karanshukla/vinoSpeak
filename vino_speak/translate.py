@@ -266,7 +266,7 @@ class SmolLM3:
         try:
             ovfetch.preload()
         except ovfetch.OvfetchError:
-            if device.startswith("NPU"):
+            if device.upper().startswith("NPU"):
                 raise
         self._genai = ov_genai
 
