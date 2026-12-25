@@ -190,7 +190,9 @@ first use, and the first run compiles for the NPU for about 2.5 minutes.
 Stems and mixes are written as 32-bit float WAV or 24-bit FLAC, so peaks above
 full scale survive in WAV. `--start`
 and `--end` restrict any subcommand to a time region. Put `--` before a
-subcommand word if you want to speak it literally (`vinospeak -- check`).
+subcommand word if you want to speak it literally (`vinospeak -- check`). The
+same goes for `doctor`: use `vinospeak -- doctor`, or
+`echo doctor | vinospeak --file -`.
 
 Music models are cached in `~/.cache/vinospeak/music/` and verified against
 pinned hashes; pass `--model-dir` to use local OpenVINO IRs as-is.
@@ -210,7 +212,7 @@ same cache. A custom `--model-dir` is never verified or deleted.
 
 ## Diagnostics
 
-Run `vinospeak-doctor` (`--json` for bug reports) to check OpenVINO devices,
+Run `vinospeak doctor` (`--json` for bug reports) to check OpenVINO devices,
 the selected audio player, and model hashes. It also warns when OpenVINO isn't
 the release vinoSpeak pins, when vinoSpeak runs from a system-wide Python
 install, and when another copy (a uv tool venv, a pip `--user` copy, or a

@@ -13,7 +13,7 @@ body:
   - type: textarea
     id: doctor
     attributes:
-      label: vinospeak-doctor --json
+      label: vinospeak doctor --json
       description: Paste the output. It lists the OpenVINO version, devices, the NPU driver range from ovfetch, and whether the model matches its pin.
       render: json
     validations:

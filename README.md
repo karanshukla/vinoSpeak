@@ -30,7 +30,7 @@ No `sudo` needed. You get the window too. For the terminal command without it, a
 | To | Run |
 |---|---|
 | Install with uv instead | `uv tool install vinospeak` (Python 3.11 or newer) |
-| Check the install | `vinospeak-doctor` |
+| Check the install | `vinospeak doctor` |
 | Upgrade | `vinospeak-upgrade` |
 | Add or drop the window later | `vinospeak-upgrade --gui` or `vinospeak-upgrade --no-gui` |
 | Uninstall | `vinospeak-upgrade --uninstall` (removes the model too) |
