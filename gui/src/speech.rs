@@ -285,15 +285,29 @@ pub struct Worker {
     next_id: u64,
 }
 
+/// `VINOSPEAK_GUI_DEVICE` if set and non-empty, else `device` (or `"auto"`).
+pub fn resolved_device(device: &str) -> String {
+    std::env::var("VINOSPEAK_GUI_DEVICE")
+        .ok()
+        .filter(|d| !d.trim().is_empty())
+        .unwrap_or_else(|| {
+            let trimmed = device.trim();
+            if trimmed.is_empty() {
+                crate::settings::DEFAULT_DEVICE.to_owned()
+            } else {
+                trimmed.to_owned()
+            }
+        })
+}
+
 impl Worker {
     /// Start it loading; `wake` is called for each event, to repaint.
-    /// `VINOSPEAK_GUI_DEVICE` picks the OpenVINO device (NPU otherwise).
-    pub fn start(vinospeak: &Path, wake: impl Fn() + Send + 'static) -> Result<Self> {
+    /// `VINOSPEAK_GUI_DEVICE` overrides `device` (`"auto"` by default).
+    pub fn start(vinospeak: &Path, device: &str, wake: impl Fn() + Send + 'static) -> Result<Self> {
         let mut cmd = Command::new(vinospeak);
-        cmd.arg("--serve");
-        if let Some(device) = std::env::var_os("VINOSPEAK_GUI_DEVICE").filter(|d| !d.is_empty()) {
-            cmd.arg("--device").arg(device);
-        }
+        cmd.arg("--serve")
+            .arg("--device")
+            .arg(resolved_device(device));
         let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -75,8 +76,12 @@ def compile_config(device: str) -> dict[str, str]:
 
 def open_core(device: str) -> Any:
     """Create an OpenVINO Core with disk compile caching and NPU preload."""
-    if device.upper() == "NPU":
+    upper = device.upper()
+    if upper == "NPU" or upper.startswith("NPU."):
         ovfetch.preload()
+    elif upper == "AUTO":
+        with suppress(ovfetch.OvfetchError):
+            ovfetch.preload()
     try:
         import openvino as ov
     except ImportError as error:

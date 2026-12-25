@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import german, ovfetch, script, ssml, voices
+from . import devices, german, ovfetch, script, ssml, voices
 from .lexicon import Lexicon
 from .model import default_model_dir, ensure_model, pipeline_properties
 from .playback import Speech, require_player
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 LANGUAGES = ("en-us", "en-gb", "de", "es", "fr-fr", "hi", "it", "pt-br")
 DEFAULT_LANGUAGE = "en-us"
 DEFAULT_VOICE = "af_heart"
-DEFAULT_DEVICE = "NPU"
+DEFAULT_DEVICE = devices.AUTO_DEVICE
 MIN_SPEED, MAX_SPEED = 0.5, 2.0
 MAX_CACHED_VOICES = 64
 # Kokoro's output rate, known up front so a player can start before the first
@@ -159,6 +159,7 @@ class Synthesizer:
         os.environ.setdefault("MISAKI_ESPEAK_LIBRARY", espeakng_loader.get_library_path())
         os.environ.setdefault("ESPEAK_DATA_PATH", espeakng_loader.get_data_path())
 
+        self._requested_device = device
         self.device = device
         self._trusted = trusted
         self.lexicon = lexicon
@@ -175,13 +176,24 @@ class Synthesizer:
             self._pipeline = self._load()
         self._lock = threading.Lock()
 
-    def _pipeline_for(self, **properties: str) -> Any:
+    def _pipeline_for(self, device: str | None = None, **properties: str) -> Any:
+        target = device or self.device
         return self._genai.Text2SpeechPipeline(
-            self.model_dir, self.device, **pipeline_properties(self.device), **properties
+            self.model_dir, target, **pipeline_properties(target), **properties
         )
 
     def _load(self) -> Any:
-        return self._pipeline_for()
+        last_error: RuntimeError | None = None
+        for candidate in devices.candidates(self._requested_device):
+            try:
+                pipeline = self._pipeline_for(candidate)
+            except RuntimeError as error:
+                last_error = error
+                continue
+            self.device = candidate
+            return pipeline
+        assert last_error is not None
+        raise last_error
 
     def _german_voice(self, voice: str) -> german.GermanVoice:
         voice = voice.strip()
@@ -189,7 +201,19 @@ class Synthesizer:
             raise ValueError(f"Voice '{voice}' isn't one of {', '.join(german.VOICES)}.")
         if voice not in self._german:
             self._phonemizer = self._phonemizer or german.Phonemizer()
-            self._german[voice] = german.GermanVoice(voice, self.device, self._ov, self._phonemizer)
+            last_error: RuntimeError | None = None
+            for candidate in devices.candidates(self._requested_device):
+                try:
+                    loaded = german.GermanVoice(voice, candidate, self._ov, self._phonemizer)
+                except RuntimeError as error:
+                    last_error = error
+                    continue
+                self.device = candidate
+                self._german[voice] = loaded
+                break
+            else:
+                assert last_error is not None
+                raise last_error
         return self._german[voice]
 
     def _generate(self, text: str, voice: str, language: str, speed: float) -> Audio:

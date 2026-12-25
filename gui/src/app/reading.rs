@@ -49,7 +49,7 @@ impl App {
             return;
         }
         let ctx = ctx.clone();
-        match Worker::start(&self.vinospeak, move || ctx.request_repaint()) {
+        match Worker::start(&self.vinospeak, &self.device, move || ctx.request_repaint()) {
             Ok(worker) => self.worker = Some(worker),
             Err(e) => self.status = format!("{e:#}"),
         }

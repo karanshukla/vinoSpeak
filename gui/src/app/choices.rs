@@ -59,6 +59,14 @@ impl App {
         if saved.api == Some(true) {
             self.api_on = true;
         }
+        if let Some(device) = saved.device.as_deref().and_then(settings::normalize_device)
+            && self.device != device
+        {
+            self.device = device.to_owned();
+            if self.reading.is_none() && self.saving.is_none() {
+                self.worker = None;
+            }
+        }
         self.system_title_bar = saved.system_title_bar == Some(true);
         self.system_colors = saved.system_colors == Some(true);
         self.saved = Some(self.choices());
@@ -76,6 +84,7 @@ impl App {
             save_format: Some(self.save_format.to_owned()),
             subtitles: Some(self.save_subtitles),
             api: Some(self.api_on),
+            device: Some(self.device.clone()),
             system_title_bar: Some(self.system_title_bar),
             system_colors: Some(self.system_colors),
         }

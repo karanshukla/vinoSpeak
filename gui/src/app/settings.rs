@@ -221,8 +221,17 @@ impl App {
             music_row = music_row.tone(Tone::Error);
         }
         let spoken_by = self.vinospeak.display().to_string();
+        let mut device = crate::settings::normalize_device(&self.device)
+            .unwrap_or(crate::settings::DEFAULT_DEVICE);
+        let mut device_changed = false;
         widgets::group_label(ui, "Model");
         widgets::group(ui, |ui| {
+            Row::new("Device")
+                .help("Auto picks the best available hardware (NPU, then GPU, then CPU).")
+                .show(ui, |ui, _| {
+                    device_changed =
+                        widgets::button_group(ui, "Device", &mut device, crate::settings::DEVICES);
+                });
             Row::new("CLI binary").help(&spoken_by).show(ui, |_, _| {});
             row.show(ui, |ui, _| {
                 if self.model.deleting {
@@ -272,6 +281,16 @@ impl App {
         if let Some(said) = &self.model.music_deleted {
             ui.add_space(8.0);
             a11y::live(&widgets::small(ui, said));
+        }
+        if device_changed {
+            self.device = device.to_owned();
+            if self.reading.is_none() && self.saving.is_none() {
+                self.worker = None;
+            }
+            if self.api_on {
+                self.api = None;
+                self.api_state = super::api::ApiState::Off;
+            }
         }
         if delete {
             self.delete_model(ui.ctx());

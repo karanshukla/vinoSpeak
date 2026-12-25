@@ -697,6 +697,8 @@ def _roformer(
     )
 
     class _Core:
+        available_devices = ["CPU", "GPU", "NPU"]
+
         def compile_model(self, path, device, config=None):
             devices.append((device, config))
             return compiled

@@ -54,7 +54,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sep.add_argument(
         "--device",
-        help="OpenVINO device (default: NPU for htdemucs and mel_roformer, GPU for htdemucs_6s).",
+        default=separate.DEFAULT_DEVICE,
+        help=f"OpenVINO device: auto, NPU, GPU, or CPU (default: {separate.DEFAULT_DEVICE}).",
     )
     sep.add_argument(
         "--model-dir", type=Path, help="Local directory with the model's OpenVINO IRs."
@@ -79,7 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     nt.add_argument(
         "--device",
         default=notes.DEFAULT_DEVICE,
-        help=f"OpenVINO device (default: {notes.DEFAULT_DEVICE}).",
+        help=f"OpenVINO device: auto, NPU, GPU, or CPU (default: {notes.DEFAULT_DEVICE}).",
     )
     nt.add_argument("--model-dir", type=Path, help="Local directory with Basic Pitch OpenVINO IRs.")
     nt.add_argument(

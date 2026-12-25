@@ -18,9 +18,10 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, Protocol
 
-from . import model, ovfetch
+from . import devices, model, ovfetch
 from .text import chunks
 
+DEFAULT_DEVICE = devices.AUTO_DEVICE
 PINS_PATH = Path(__file__).resolve().parent / "translation_pins.json"
 LABEL = "SmolLM3-3B"
 # Target language: its name in the prompt, and the voice that reads it
@@ -254,7 +255,7 @@ class SmolLM3:
     """The pinned model in an OpenVINO GenAI LLMPipeline, greedy and without
     SmolLM3's reasoning (`/no_think`)."""
 
-    def __init__(self, device: str, directory: Path | None = None) -> None:
+    def __init__(self, device: str = DEFAULT_DEVICE, directory: Path | None = None) -> None:
         directory = directory or model_dir()
         if not is_downloaded(directory):
             raise RuntimeError(NOT_DOWNLOADED)
@@ -262,20 +263,31 @@ class SmolLM3:
             import openvino_genai as ov_genai
         except ImportError as error:
             raise RuntimeError("Install vinoSpeak's dependencies with 'uv sync'.") from error
-        with_npu = device.startswith("NPU")
         try:
             ovfetch.preload()
         except ovfetch.OvfetchError:
-            if with_npu:
+            if device.startswith("NPU"):
                 raise
-        properties: dict[str, Any] = {
-            "CACHE_DIR": str(compile_cache_dir() / device),
-            **model.compile_properties(device),
-        }
-        if with_npu:
-            properties.update(NPU_PROPERTIES)
         self._genai = ov_genai
-        self._pipe = ov_genai.LLMPipeline(str(directory), device, **properties)
+        last_error: RuntimeError | None = None
+        for candidate in devices.candidates(device):
+            with_npu = candidate.startswith("NPU")
+            properties: dict[str, Any] = {
+                "CACHE_DIR": str(compile_cache_dir() / candidate),
+                **model.compile_properties(candidate),
+            }
+            if with_npu:
+                properties.update(NPU_PROPERTIES)
+            try:
+                self._pipe = ov_genai.LLMPipeline(str(directory), candidate, **properties)
+            except RuntimeError as error:
+                last_error = error
+                continue
+            self.device = candidate
+            break
+        else:
+            assert last_error is not None
+            raise last_error
 
     def generate(self, system: str, user: str, max_new_tokens: int) -> tuple[str, bool]:
         tokenizer = self._pipe.get_tokenizer()
@@ -300,7 +312,7 @@ class Translator:
 
     def __init__(
         self,
-        device: str = "NPU",
+        device: str = DEFAULT_DEVICE,
         load: Callable[[], Generates] | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:

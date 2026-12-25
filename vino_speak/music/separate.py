@@ -13,6 +13,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .. import devices
 from . import roformer
 from .audio import load_audio, save_audio
 from .models import (
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
 
 SAMPLE_RATE = 44100
 DEFAULT_MODEL = "htdemucs"
+DEFAULT_DEVICE = devices.AUTO_DEVICE
 DEFAULT_SEGMENT_S = 7.8
 DEFAULT_OVERLAP = 0.25
 
@@ -82,6 +84,15 @@ def _triangular_weight(length: int, power: float = 1.0) -> np.ndarray:
 def default_device(model_name: str) -> str:
     """NPU where the whole model compiles for it or has a split, GPU otherwise."""
     return "NPU" if model_name in SPLIT_MODELS or model_name == ROFORMER else "GPU"
+
+
+def device_order(model_name: str) -> tuple[str, ...]:
+    """Fallback order for `model_name` (`htdemucs_6s` has no NPU split)."""
+    return (
+        devices.DEFAULT_ORDER
+        if model_name in SPLIT_MODELS or model_name == ROFORMER
+        else ("GPU", "CPU")
+    )
 
 
 def _transformer_device(core: Any) -> str:
@@ -138,9 +149,8 @@ class Separator:
             raise ValueError(
                 f"Unknown separation model {model_name!r} for HTDemucs; choose from {known}."
             )
-        device = device or default_device(model_name)
-        on_npu = device.upper() == "NPU"
-        if on_npu and model_name not in SPLIT_MODELS:
+        requested = (device or DEFAULT_DEVICE).strip()
+        if requested.upper().startswith("NPU") and model_name not in SPLIT_MODELS:
             raise ValueError(
                 f"{model_name} has no NPU split, and its whole graph doesn't compile for the NPU; "
                 "use --device GPU or CPU."
@@ -148,19 +158,35 @@ class Separator:
         self.model_name = model_name
         self.stems = MODELS[model_name]
         resolved_dir = ensure_music_model("htdemucs-ov", HTDEMUCS_PINS, model_dir=model_dir)
-        core = open_core(device)
-        if on_npu:
-            transformer_device = _transformer_device(core)
-            encoder, transformer, decoder = (
-                core.compile_model(str(resolved_dir / piece), dev, compile_config(dev))
-                for piece, dev in zip(SPLIT_PIECES, ("NPU", transformer_device, "NPU"), strict=True)
-            )
-            self._forward = _split_graph(encoder, transformer, decoder)
-            shaped = encoder
+        core = open_core(requested)
+        order = device_order(model_name)
+        avail = getattr(core, "available_devices", None)
+        last_error: RuntimeError | None = None
+        shaped: Any = None
+        for candidate in devices.candidates(requested, order=order, available_devices=avail):
+            try:
+                if candidate.upper().startswith("NPU"):
+                    transformer_device = _transformer_device(core)
+                    encoder, transformer, decoder = (
+                        core.compile_model(str(resolved_dir / piece), dev, compile_config(dev))
+                        for piece, dev in zip(
+                            SPLIT_PIECES, ("NPU", transformer_device, "NPU"), strict=True
+                        )
+                    )
+                    self._forward = _split_graph(encoder, transformer, decoder)
+                    shaped = encoder
+                else:
+                    ir_path = find_ir(resolved_dir, _ir_candidates(model_name))
+                    shaped = core.compile_model(str(ir_path), candidate, compile_config(candidate))
+                    self._forward = _whole_graph(shaped)
+            except RuntimeError as error:
+                last_error = error
+                continue
+            self.device = candidate
+            break
         else:
-            ir_path = find_ir(resolved_dir, _ir_candidates(model_name))
-            shaped = core.compile_model(str(ir_path), device, compile_config(device))
-            self._forward = _whole_graph(shaped)
+            assert last_error is not None
+            raise last_error
         fallback_samples = round(segment_s * SAMPLE_RATE)
         self.segment_samples = _static_segment_samples(shaped, fallback_samples)
 

@@ -152,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--device",
         default=DEFAULT_DEVICE,
-        help=f"OpenVINO device (default: {DEFAULT_DEVICE}; e.g. CPU or GPU).",
+        help=f"OpenVINO device: auto, NPU, GPU, or CPU (default: {DEFAULT_DEVICE}).",
     )
     parser.add_argument(
         "--model-dir",

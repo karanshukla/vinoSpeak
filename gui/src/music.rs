@@ -324,6 +324,7 @@ pub fn run_separate(
     input: &Path,
     output_dir: &Path,
     model: StemModel,
+    device: &str,
     start: Option<f64>,
     end: Option<f64>,
     cancel: Arc<AtomicBool>,
@@ -334,7 +335,13 @@ pub fn run_separate(
         .arg(input)
         .arg("-o")
         .arg(output_dir)
-        .args(["--model", model.cli_name(), "--json"]);
+        .args([
+            "--model",
+            model.cli_name(),
+            "--device",
+            &crate::speech::resolved_device(device),
+            "--json",
+        ]);
     if let Some(s) = start {
         cmd.args(["--start", &s.to_string()]);
     }
@@ -351,6 +358,7 @@ pub fn run_transcribe(
     vinospeak: &Path,
     input: &Path,
     mode: TranscribeMode,
+    device: &str,
     output_midi: Option<&Path>,
     start: Option<f64>,
     end: Option<f64>,
@@ -359,6 +367,9 @@ pub fn run_transcribe(
 ) -> Result<Vec<DetectedNote>> {
     let mut cmd = Command::new(vinospeak);
     cmd.arg(mode.subcommand()).arg(input).arg("--json");
+    if mode == TranscribeMode::Polyphonic {
+        cmd.args(["--device", &crate::speech::resolved_device(device)]);
+    }
     if let Some(midi) = output_midi {
         cmd.arg("-o").arg(midi);
     }
