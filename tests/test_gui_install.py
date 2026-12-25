@@ -86,3 +86,9 @@ def test_a_vinospeak_path_with_awkward_characters_survives(home):
     if validate := shutil.which("desktop-file-validate"):
         subprocess.run([validate, str(desktop)], check=True)
     assert os.access(desktop, os.R_OK)
+
+
+def test_the_app_icon_is_the_same_size_as_the_other_vino_apps():
+    svg = (SCRIPT.parent.parent / "docs" / "assets" / "vinospeak.svg").read_text()
+    assert 'viewBox="2 2 60 60"' in svg
+    assert '<rect x="4" y="4" width="56" height="56"' in svg
