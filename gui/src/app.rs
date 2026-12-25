@@ -199,6 +199,8 @@ pub struct App {
     /// The window's buttons and edges are drawn here, not by the desktop
     /// (vino-ui's `window`).
     pub app_title_bar: bool,
+    /// Settings' System title bar switch.
+    system_title_bar: bool,
     text_scale: Option<f32>,
     /// Settings or About in place of the reader, until a file is picked.
     page: Page,
@@ -326,6 +328,7 @@ impl App {
             focused: true,
             kde_header: None,
             app_title_bar: false,
+            system_title_bar: false,
             text_scale: None,
             page: Page::Reader,
             listing: false,

@@ -46,7 +46,7 @@ fn main() -> ExitCode {
         println!("vinospeak-gui {}", version::VERSION);
         return ExitCode::SUCCESS;
     }
-    let app_title_bar = vino_ui::window::app_title_bar();
+    let app_title_bar = vino_ui::window::app_title_bar_unless(settings::system_title_bar());
     let options = vino_ui::eframe::NativeOptions {
         viewport: vino_ui::window::viewport(
             egui::ViewportBuilder::default()

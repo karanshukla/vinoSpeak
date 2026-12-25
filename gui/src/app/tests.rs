@@ -2212,3 +2212,19 @@ fn settings_clears_cached_music_models() {
     wait_for(&mut h, "Deleted music models (2 MB).");
     assert!(!scratch.0.join("cache/music").exists());
 }
+
+#[test]
+fn the_system_title_bar_is_off_until_switched_on_and_saved() {
+    let scratch = Scratch::new();
+    let mut h = title_bar_window(&scratch, WIDE);
+    let path = scratch.0.join("config/gui.json");
+    h.state_mut().remember(path.clone());
+    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    wait_for(&mut h, "Pronunciations");
+    h.get_by_role_and_label(Role::Switch, "System title bar")
+        .click_accesskit();
+    wait_until(&mut h, "the choice saved", |_| {
+        crate::settings::load(&path).system_title_bar == Some(true)
+    });
+    assert!(!h.state().app_title_bar);
+}

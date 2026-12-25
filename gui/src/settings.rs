@@ -21,6 +21,8 @@ pub struct Settings {
     pub subtitles: Option<bool>,
     /// Whether `vinospeak --http` runs while the window is open.
     pub api: Option<bool>,
+    /// Whether the desktop's title bar replaces the window's own.
+    pub system_title_bar: Option<bool>,
 }
 
 /// `$XDG_CONFIG_HOME`, else `~/.config`, then `vinospeak`: where vinospeak
@@ -70,7 +72,14 @@ pub fn load(path: &Path) -> Settings {
         save_format: text("save_format"),
         subtitles: flag("subtitles"),
         api: flag("api"),
+        system_title_bar: flag("system_title_bar"),
     }
+}
+
+/// Whether the saved choice is the desktop's title bar, asked before the
+/// window opens.
+pub fn system_title_bar() -> bool {
+    path().is_some_and(|path| load(&path).system_title_bar == Some(true))
 }
 
 /// Written whole beside the old file then renamed over it, so a crash
@@ -89,6 +98,7 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
         "save_format": settings.save_format,
         "subtitles": settings.subtitles,
         "api": settings.api,
+        "system_title_bar": settings.system_title_bar,
     });
     let partial = path.with_extension("json.partial");
     std::fs::write(&partial, format!("{text:#}\n"))?;
@@ -119,6 +129,7 @@ mod tests {
             save_format: Some("opus".to_owned()),
             subtitles: Some(true),
             api: Some(false),
+            system_title_bar: Some(true),
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), settings);
@@ -138,6 +149,7 @@ mod tests {
             save_format: None,
             subtitles: None,
             api: None,
+            system_title_bar: None,
         };
         assert_eq!(load(&path), nothing);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
