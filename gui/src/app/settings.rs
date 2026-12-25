@@ -48,6 +48,12 @@ impl App {
             self.translation_row(ui);
             self.api_rows(ui);
             self.model_row(ui);
+            vino_ui::window::desktop_group(
+                ui,
+                &mut self.system_title_bar,
+                &mut self.app_title_bar,
+                &mut self.system_colors,
+            );
         });
     }
 
