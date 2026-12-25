@@ -17,7 +17,7 @@ Design notes for vinoSpeak.
 | `vino_speak/api_server.py` | `vinospeak --http` OpenAI-compatible HTTP server |
 | `vino_speak/translate.py` | Opt-in local translation with SmolLM3-3B |
 | `vino_speak/music/` | `vinospeak[music]` stem separation, note transcription, and playback |
-| `vino_speak/cli.py`, `doctor.py` | `vinospeak` and `vinospeak-doctor` entry points |
+| `vino_speak/cli.py`, `doctor.py` | `vinospeak` and `vinospeak doctor` entry points |
 | `vino_speak/ovfetch.py` | Parses `ovfetch detect` and preloads the NPU compiler |
 | `gui/` | Desktop window (Rust, egui); see [gui/README.md](../gui/README.md) |
 
@@ -82,7 +82,7 @@ has the fix.
 
 `ovfetch detect` reports the OpenVINO version range tested with the host's NPU
 driver. Because those bounds are conservative ("untested" rather than "known to
-fail"), `vinospeak-doctor` reports mismatches as warnings and never blocks NPU
+fail"), `vinospeak doctor` reports mismatches as warnings and never blocks NPU
 execution. vinoSpeak installs OpenVINO GenAI from pip rather than ONNX Runtime,
 so it never runs `ovfetch install`.
 

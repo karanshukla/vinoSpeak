@@ -2,7 +2,7 @@
 
 ## Useful reports
 
-Please attach `vinospeak-doctor --json` to bug reports.
+Please attach `vinospeak doctor --json` to bug reports.
 
 ## Development setup
 
@@ -67,5 +67,5 @@ it, and use `--prepend` to keep older entries intact.
 ## Updating pins and OpenVINO
 
 - Run `python scripts/update_pins.py [REVISION]` to update `vino_speak/model_pins.json` and review the hash diff before committing (see [SECURITY.md](SECURITY.md)).
-- `pyproject.toml` pins exact `openvino` and `openvino-genai` versions shared with vinoPop and vinoWhisper so apps sharing an NPU stay in sync. Update all three together and check `vinospeak-doctor` on an NPU machine.
+- `pyproject.toml` pins exact `openvino` and `openvino-genai` versions shared with vinoPop and vinoWhisper so apps sharing an NPU stay in sync. Update all three together and check `vinospeak doctor` on an NPU machine.
 - `.github/workflows/openvino-watch.yml` checks PyPI weekly and opens an issue when a newer `openvino` is released.

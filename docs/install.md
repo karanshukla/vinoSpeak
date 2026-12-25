@@ -33,7 +33,7 @@ to remove the cached model.
 
 Keep one install. vinoPop's AI setup installs vinoSpeak with
 `pip install --user`, and that and `uv tool install` both put `vinospeak` in
-`~/.local/bin`, so whichever installed last wins. `vinospeak-doctor` warns when
+`~/.local/bin`, so whichever installed last wins. `vinospeak doctor` warns when
 it finds both and names the command that removes one.
 
 ## From source
@@ -86,4 +86,4 @@ install a player below or write files with `--output`:
 | Arch | `pipewire` | `libpulse` |
 | openSUSE | `pipewire-tools` | `pulseaudio-utils` |
 
-Run `vinospeak-doctor` to see which player vinoSpeak selected.
+Run `vinospeak doctor` to see which player vinoSpeak selected.

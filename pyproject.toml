@@ -122,7 +122,7 @@ security.cmd = "uvx --from bandit[toml]==1.9.4 bandit -c pyproject.toml -r ."
 security.help = "the same Bandit scan the Bandit workflow runs"
 check.sequence = ["lint", "fmt", "types", "test"]
 check.help = "everything CI runs, locally"
-doctor = "vinospeak-doctor"
+doctor = "vinospeak doctor"
 
 # ── Ruff ──────────────────────────────────────────────────────────────────────
 

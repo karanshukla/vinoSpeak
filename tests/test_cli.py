@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from vino_speak import cli, model, tts
+from vino_speak import cli, doctor, model, tts
 
 
 def test_parser_defaults_to_auto():
@@ -486,3 +486,51 @@ def test_the_first_reading_in_german_says_it_downloads(monkeypatch, capsys):
     downloaded = True
     cli.main(["Hallo.", "--voice", "dm_martin"])
     assert capsys.readouterr().err == ""
+
+
+@pytest.fixture
+def doctor_calls(monkeypatch):
+    calls: list[tuple[list[str], str]] = []
+
+    def run(argv, prog):
+        calls.append((argv, prog))
+        return 0
+
+    monkeypatch.setattr(doctor, "main", run)
+    monkeypatch.setattr(cli, "speak", lambda *args, **kwargs: pytest.fail("spoke"))
+    return calls
+
+
+@pytest.mark.parametrize("options", [[], ["--json"]])
+def test_doctor_subcommand_runs_the_doctor(doctor_calls, options):
+    cli.main(["doctor", *options])
+    assert doctor_calls == [(options, "vinospeak doctor")]
+
+
+def test_doctor_subcommand_exits_with_the_doctors_status(monkeypatch):
+    monkeypatch.setattr(doctor, "main", lambda argv, prog: 1)
+    with pytest.raises(SystemExit) as exit_status:
+        cli.main(["doctor"])
+    assert exit_status.value.code == 1
+
+
+def test_doctor_subcommand_help_names_the_subcommand(capsys):
+    with pytest.raises(SystemExit) as exit_status:
+        cli.main(["doctor", "--help"])
+    assert exit_status.value.code == 0
+    assert "usage: vinospeak doctor" in capsys.readouterr().out
+
+
+def test_double_dash_speaks_the_word_doctor(monkeypatch):
+    spoken: list[str] = []
+    monkeypatch.setattr(cli, "speak", lambda text, **kwargs: spoken.append(text))
+    cli.main(["--", "doctor"])
+    assert spoken == ["doctor"]
+
+
+def test_the_word_doctor_on_stdin_is_spoken(monkeypatch):
+    spoken: list[str] = []
+    monkeypatch.setattr(cli, "speak", lambda text, **kwargs: spoken.append(text))
+    monkeypatch.setattr("sys.stdin", io.StringIO("doctor"))
+    cli.main(["--file", "-"])
+    assert spoken == ["doctor"]

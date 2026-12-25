@@ -35,7 +35,7 @@ audio and never read local files or play on speakers:
 with per-file SHA-256 digests and sizes. Downloads verify every file and remove
 mismatches on failure. After verification, `.vinospeak-verified` lets subsequent
 runs use a fast size check unless the stamp is missing or outdated.
-`vinospeak-doctor` always repeats full SHA-256 verification.
+`vinospeak doctor` always repeats full SHA-256 verification.
 
 The two German voices (`soniqo/Kokoro-82M-German-*-ONNX`) are pinned and verified
 the same way, in `vino_speak/german_*_pins.json`; the doctor doesn't re-hash them.
@@ -62,7 +62,7 @@ Kokoro identifier (`xx_name`), rejecting path traversal before opening any file.
 
 ## ovfetch integration
 
-If `ovfetch` is on `PATH`, `vinospeak-doctor` runs `ovfetch detect` read-only.
+If `ovfetch` is on `PATH`, `vinospeak doctor` runs `ovfetch detect` read-only.
 vinoSpeak never invokes `ovfetch install`.
 
 If an NPU compiler was installed to `~/.local/lib/ovfetch-npu` via
