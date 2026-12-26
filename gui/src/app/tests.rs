@@ -2302,9 +2302,7 @@ fn device_setting_is_saved_and_passed_to_vinospeak() {
 
     h2.get_by_role_and_label(Role::Button, "Read aloud").click();
     wait_for(&mut h2, "Speaking note.txt");
-    let calls = std::fs::read_to_string(scratch.0.join("calls")).unwrap();
-    assert!(
-        calls.contains("--serve --device GPU"),
-        "expected --serve --device GPU in calls:\n{calls}"
-    );
+    wait_until(&mut h2, "--serve --device GPU in calls", |_| {
+        scratch.read("calls").contains("--serve --device GPU")
+    });
 }
