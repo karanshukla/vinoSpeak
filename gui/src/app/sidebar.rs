@@ -91,7 +91,11 @@ impl App {
         ];
         for (page, icon, title) in pages {
             let shown = self.page == page;
-            if widgets::nav_item(ui, icon, title, title, shown, None).clicked() {
+            let badge = match page {
+                Page::About => self.updater.available(),
+                _ => None,
+            };
+            if widgets::nav_item(ui, icon, title, title, shown, badge).clicked() {
                 self.toggle_page(page);
             }
         }

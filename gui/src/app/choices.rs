@@ -69,6 +69,8 @@ impl App {
         }
         self.system_title_bar = saved.system_title_bar == Some(true);
         self.system_colors = saved.system_colors == Some(true);
+        self.update_reminders = saved.update_reminders == Some(true);
+        self.auto_update = saved.auto_update == Some(true);
         self.saved = Some(self.choices());
         self.settings = Some(path);
     }
@@ -87,6 +89,8 @@ impl App {
             device: Some(self.device.clone()),
             system_title_bar: Some(self.system_title_bar),
             system_colors: Some(self.system_colors),
+            update_reminders: Some(self.update_reminders),
+            auto_update: Some(self.auto_update),
         }
     }
 

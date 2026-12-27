@@ -203,6 +203,8 @@ pub struct App {
     system_title_bar: bool,
     /// Settings' System colors switch.
     system_colors: bool,
+    update_reminders: bool,
+    auto_update: bool,
     text_scale: Option<f32>,
     /// Settings or About in place of the reader, until a file is picked.
     page: Page,
@@ -334,6 +336,8 @@ impl App {
             app_title_bar: false,
             system_title_bar: false,
             system_colors: false,
+            update_reminders: false,
+            auto_update: false,
             text_scale: None,
             page: Page::Reader,
             listing: false,
@@ -599,6 +603,7 @@ impl vino_ui::eframe::App for App {
             }
         }
         self.focused = focused;
+        self.remind_of_updates(ctx);
         self.show(ui);
         if self.app_title_bar {
             vino_ui::window::edges(ui);
