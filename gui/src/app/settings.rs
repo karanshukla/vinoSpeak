@@ -54,6 +54,12 @@ impl App {
                 &mut self.app_title_bar,
                 &mut self.system_colors,
             );
+            vino_ui::about::updates_group(
+                ui,
+                &self.updater,
+                &mut self.update_reminders,
+                &mut self.auto_update,
+            );
         });
     }
 

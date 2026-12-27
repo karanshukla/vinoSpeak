@@ -2306,3 +2306,25 @@ fn device_setting_is_saved_and_passed_to_vinospeak() {
         scratch.read("calls").contains("--serve --device GPU")
     });
 }
+
+#[test]
+fn update_reminders_are_off_until_switched_on_and_saved() {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("config/gui.json");
+    let mut h = tall_window(&scratch, FakeIndex::default());
+    h.state_mut().remember(path.clone());
+    assert!(!h.state().update_reminders && !h.state().auto_update);
+    h.state_mut().update_reminders = true;
+    wait_until(&mut h, "the choice saved", |_| {
+        crate::settings::load(&path).update_reminders == Some(true)
+    });
+}
+
+#[test]
+fn no_update_is_installed_while_something_is_running() {
+    let scratch = Scratch::new();
+    let mut h = window(&scratch, FakeIndex::default());
+    assert!(!h.state().working());
+    h.state_mut().transcribe.running = true;
+    assert!(h.state().working());
+}

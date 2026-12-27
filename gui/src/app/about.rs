@@ -26,6 +26,24 @@ pub(super) fn updater() -> Updater {
 }
 
 impl App {
+    /// Settings' Updates switches, each frame. The upgrade replaces the
+    /// vinospeak every job here runs, so it waits until none is.
+    pub(super) fn remind_of_updates(&mut self, ctx: &egui::Context) {
+        let install = self.auto_update && !self.working();
+        vino_ui::about::remind(ctx, &mut self.updater, self.update_reminders, install);
+    }
+
+    pub(super) fn working(&self) -> bool {
+        self.reading.is_some()
+            || self.saving.is_some()
+            || self.separate.running
+            || self.other_separate.running
+            || self.transcribe.running
+            || self.model.deleting
+            || self.translation.step.is_some()
+            || self.german.voices.iter().any(|v| v.step.is_some())
+    }
+
     /// `bar`: the title is up in the window's bar, not here.
     pub(super) fn about(&mut self, ui: &mut egui::Ui, bar: bool) {
         widgets::page_scroll(ui, vino_ui::about::TITLE, widgets::CONTENT_MAX, |ui| {

@@ -43,6 +43,9 @@ pub struct Settings {
     pub system_title_bar: Option<bool>,
     /// Whether the desktop's colours replace vinoSpeak's.
     pub system_colors: Option<bool>,
+    /// Ask GitHub once a day for a newer release, and install it too.
+    pub update_reminders: Option<bool>,
+    pub auto_update: Option<bool>,
 }
 
 /// `$XDG_CONFIG_HOME`, else `~/.config`, then `vinospeak`: where vinospeak
@@ -95,6 +98,8 @@ pub fn load(path: &Path) -> Settings {
         device: text("device").and_then(|d| normalize_device(&d).map(str::to_owned)),
         system_title_bar: flag("system_title_bar"),
         system_colors: flag("system_colors"),
+        update_reminders: flag("update_reminders"),
+        auto_update: flag("auto_update"),
     }
 }
 
@@ -132,6 +137,8 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
         "device": settings.device,
         "system_title_bar": settings.system_title_bar,
         "system_colors": settings.system_colors,
+        "update_reminders": settings.update_reminders,
+        "auto_update": settings.auto_update,
     });
     let partial = path.with_extension("json.partial");
     std::fs::write(&partial, format!("{text:#}\n"))?;
@@ -165,6 +172,8 @@ mod tests {
             device: Some("GPU".to_owned()),
             system_title_bar: Some(true),
             system_colors: Some(true),
+            update_reminders: Some(true),
+            auto_update: Some(true),
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), settings);
@@ -187,6 +196,8 @@ mod tests {
             device: None,
             system_title_bar: None,
             system_colors: None,
+            update_reminders: None,
+            auto_update: None,
         };
         assert_eq!(load(&path), nothing);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
