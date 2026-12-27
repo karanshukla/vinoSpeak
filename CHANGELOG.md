@@ -15,6 +15,10 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 - Settings can remind you about updates, and install them too when nothing is being read or saved. Both are off by default. Reminders check GitHub once a day while the window is open, and never touch a build from source.
 - About shows what changed in the new release.
 
+### Fixed
+
+- Another program on your computer can no longer cut media keys and file dialogs off from D-Bus with a malformed message ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)).
+
 ## [1.6.0] - 2026-12-25
 
 ### Added
