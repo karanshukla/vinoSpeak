@@ -4,7 +4,7 @@
 //! the window is dragged by.
 
 use vino_ui::a11y;
-use vino_ui::eframe::egui::{self, Margin};
+use vino_ui::eframe::egui::{self, Margin, Stroke};
 use vino_ui::icons::Icon;
 use vino_ui::theme;
 use vino_ui::widgets::{self, Edge};
@@ -27,11 +27,23 @@ impl App {
                         top: 8,
                         ..Margin::ZERO
                     }))
-                    .show(ui, |ui| self.foot_nav(ui));
+                    .show(ui, |ui| {
+                        let rect = ui.max_rect();
+                        ui.painter().hline(
+                            rect.x_range(),
+                            ui.cursor().top(),
+                            Stroke::new(1.0_f32, p.rule),
+                        );
+                        ui.add_space(6.0);
+                        self.foot_nav(ui);
+                    });
                 ui.spacing_mut().item_spacing.y = 2.0;
                 self.brand(ui);
                 ui.add_space(12.0);
-                self.mode_nav(ui);
+                egui::ScrollArea::vertical()
+                    .id_salt("sidebar-nav")
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| self.mode_nav(ui));
                 widgets::panel_rule(ui, Edge::Left);
             });
     }
