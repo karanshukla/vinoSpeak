@@ -130,6 +130,7 @@ pub(crate) enum Page {
     Vocals,
     Transcribe,
     Settings,
+    Appearance,
     About,
 }
 
@@ -199,9 +200,11 @@ pub struct App {
     /// The window's buttons and edges are drawn here, not by the desktop
     /// (vino-ui's `window`).
     pub app_title_bar: bool,
-    /// Settings' System title bar switch.
+    /// Appearance's Light/Dark/System theme mode.
+    theme_mode: theme::ThemeMode,
+    /// Appearance's System title bar switch.
     system_title_bar: bool,
-    /// Settings' System colors switch.
+    /// Appearance's System colors switch.
     system_colors: bool,
     update_reminders: bool,
     auto_update: bool,
@@ -334,6 +337,7 @@ impl App {
             focused: true,
             kde_header: None,
             app_title_bar: false,
+            theme_mode: theme::ThemeMode::System,
             system_title_bar: false,
             system_colors: false,
             update_reminders: false,
@@ -533,12 +537,13 @@ impl App {
             Page::Vocals => Some(separate::VOCALS_TITLE),
             Page::Transcribe => Some(transcribe::TITLE),
             Page::Settings => Some(settings::TITLE),
+            Page::Appearance => Some(settings::APPEARANCE_TITLE),
             Page::About => Some(vino_ui::about::TITLE),
         }
     }
 
     /// Beside the sidebar, or under the narrow header's tabs: the Read files
-    /// browser or reader, Separate, Transcribe, Settings, or About.
+    /// browser or reader, Separate, Transcribe, Settings, Appearance, or About.
     fn page(&mut self, root: &mut egui::Ui, wide: bool, bar: bool, inset: f32) {
         let p = theme::palette(root.ctx());
         let top = if bar {
@@ -574,6 +579,10 @@ impl App {
                     egui::Frame::NONE
                         .inner_margin(margin)
                         .show(ui, |ui| self.about(ui, bar));
+                } else if self.page == Page::Appearance {
+                    egui::Frame::NONE
+                        .inner_margin(margin)
+                        .show(ui, |ui| self.appearance_page(ui, bar));
                 } else if self.page == Page::Settings {
                     egui::Frame::NONE
                         .inner_margin(margin)

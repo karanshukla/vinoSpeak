@@ -2258,14 +2258,31 @@ fn the_system_title_bar_is_off_until_switched_on_and_saved() {
     let mut h = title_bar_window(&scratch, WIDE);
     let path = scratch.0.join("config/gui.json");
     h.state_mut().remember(path.clone());
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
-    wait_for(&mut h, "Pronunciations");
+    h.get_by_role_and_label(Role::Tab, "Appearance").click();
+    wait_for(&mut h, "System title bar");
     h.get_by_role_and_label(Role::Switch, "System title bar")
         .click_accesskit();
     wait_until(&mut h, "the choice saved", |_| {
         crate::settings::load(&path).system_title_bar == Some(true)
     });
     assert!(!h.state().app_title_bar);
+}
+
+#[test]
+fn theme_mode_defaults_to_system_and_saves_on_change() {
+    let scratch = Scratch::new();
+    let mut h = window(&scratch, FakeIndex::default());
+    let path = scratch.0.join("config/gui.json");
+    h.state_mut().remember(path.clone());
+    assert_eq!(h.state().theme_mode, theme::ThemeMode::System);
+    h.get_by_role_and_label(Role::Tab, "Appearance").click();
+    wait_for(&mut h, "Theme");
+    h.get_by_role_and_label(Role::RadioButton, "Dark")
+        .click_accesskit();
+    wait_until(&mut h, "theme saved", |_| {
+        crate::settings::load(&path).theme.as_deref() == Some("dark")
+    });
+    assert_eq!(h.state().theme_mode, theme::ThemeMode::Dark);
 }
 
 #[test]

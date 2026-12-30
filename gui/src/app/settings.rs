@@ -12,6 +12,7 @@ use super::{App, Page, save};
 use crate::outputs::Output;
 
 pub(super) const TITLE: &str = "Settings";
+pub(super) const APPEARANCE_TITLE: &str = "Appearance";
 /// A picker's width in a row: room for a voice's name and gender, or a sink's description.
 const PICKER_WIDTH: f32 = 240.0;
 const SLIDER_WIDTH: f32 = 180.0;
@@ -48,17 +49,28 @@ impl App {
             self.translation_row(ui);
             self.api_rows(ui);
             self.model_row(ui);
-            vino_ui::window::desktop_group(
-                ui,
-                &mut self.system_title_bar,
-                &mut self.app_title_bar,
-                &mut self.system_colors,
-            );
             vino_ui::about::updates_group(
                 ui,
                 &self.updater,
                 &mut self.update_reminders,
                 &mut self.auto_update,
+            );
+        });
+    }
+
+    /// `bar`: the title is up in the window's bar, not here.
+    pub(super) fn appearance_page(&mut self, ui: &mut egui::Ui, bar: bool) {
+        widgets::page_scroll(ui, APPEARANCE_TITLE, widgets::CONTENT_MAX, |ui| {
+            if !bar {
+                let title = widgets::title(ui, APPEARANCE_TITLE);
+                a11y::heading(&title, APPEARANCE_TITLE, 2);
+            }
+            vino_ui::window::appearance_group(
+                ui,
+                &mut self.theme_mode,
+                &mut self.system_title_bar,
+                &mut self.app_title_bar,
+                &mut self.system_colors,
             );
         });
     }
@@ -73,14 +85,20 @@ impl App {
         }
     }
 
-    /// The sidebar's Settings and About: a second click goes back to the file.
+    pub(super) fn open_appearance(&mut self) {
+        self.page = Page::Appearance;
+    }
+
+    /// The sidebar's Settings, Appearance, and About: a second click goes back to the file.
     pub(super) fn toggle_page(&mut self, page: Page) {
         if self.page == page {
             self.page = Page::Reader;
-        } else if page == Page::Settings {
-            self.open_settings();
         } else {
-            self.open_about();
+            match page {
+                Page::Settings => self.open_settings(),
+                Page::Appearance => self.open_appearance(),
+                _ => self.open_about(),
+            }
         }
     }
 

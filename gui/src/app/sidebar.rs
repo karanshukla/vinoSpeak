@@ -81,12 +81,13 @@ impl App {
         }
     }
 
-    /// Settings, then About, as the other vinoPilot apps end their sidebars.
+    /// Settings, Appearance, then About, as the other vinoPilot apps end their sidebars.
     fn foot_nav(&mut self, ui: &mut egui::Ui) {
         a11y::tab_list(ui, "Pages");
         ui.spacing_mut().item_spacing.y = 2.0;
         let pages = [
             (Page::Settings, Icon::Settings, settings::TITLE),
+            (Page::Appearance, Icon::Palette, settings::APPEARANCE_TITLE),
             (Page::About, Icon::Info, vino_ui::about::TITLE),
         ];
         for (page, icon, title) in pages {

@@ -69,6 +69,7 @@ fn main() -> ExitCode {
         options,
         Box::new(|cc| {
             vino_ui::theme::install(&cc.egui_ctx);
+            vino_ui::theme::use_mode(&cc.egui_ctx, vino_ui::theme::ThemeMode::parse(&look.theme));
             vino_ui::theme::use_system_colours(&cc.egui_ctx, look.system_colors);
             let mut app = app::App::new();
             app.app_title_bar = app_title_bar;
