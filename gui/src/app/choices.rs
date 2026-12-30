@@ -67,6 +67,11 @@ impl App {
                 self.worker = None;
             }
         }
+        self.theme_mode = saved
+            .theme
+            .as_deref()
+            .map(vino_ui::theme::ThemeMode::parse)
+            .unwrap_or_default();
         self.system_title_bar = saved.system_title_bar == Some(true);
         self.system_colors = saved.system_colors == Some(true);
         self.update_reminders = saved.update_reminders == Some(true);
@@ -87,6 +92,7 @@ impl App {
             subtitles: Some(self.save_subtitles),
             api: Some(self.api_on),
             device: Some(self.device.clone()),
+            theme: Some(self.theme_mode.as_str().to_owned()),
             system_title_bar: Some(self.system_title_bar),
             system_colors: Some(self.system_colors),
             update_reminders: Some(self.update_reminders),

@@ -39,6 +39,8 @@ pub struct Settings {
     pub api: Option<bool>,
     /// OpenVINO device: `auto`, `NPU`, `GPU`, or `CPU`.
     pub device: Option<String>,
+    /// Whether the window follows the desktop's light/dark preference or forces one.
+    pub theme: Option<String>,
     /// Whether the desktop's title bar replaces the window's own.
     pub system_title_bar: Option<bool>,
     /// Whether the desktop's colours replace vinoSpeak's.
@@ -96,6 +98,7 @@ pub fn load(path: &Path) -> Settings {
         subtitles: flag("subtitles"),
         api: flag("api"),
         device: text("device").and_then(|d| normalize_device(&d).map(str::to_owned)),
+        theme: text("theme"),
         system_title_bar: flag("system_title_bar"),
         system_colors: flag("system_colors"),
         update_reminders: flag("update_reminders"),
@@ -105,6 +108,7 @@ pub fn load(path: &Path) -> Settings {
 
 /// What the window takes from the desktop, asked before it opens.
 pub struct Look {
+    pub theme: String,
     pub system_title_bar: bool,
     pub system_colors: bool,
 }
@@ -113,6 +117,10 @@ pub fn saved_look() -> Look {
     let saved = path().map(|path| load(&path));
     let on = |choice: fn(&Settings) -> Option<bool>| saved.as_ref().and_then(choice) == Some(true);
     Look {
+        theme: saved
+            .as_ref()
+            .and_then(|saved| saved.theme.clone())
+            .unwrap_or_else(|| "system".to_owned()),
         system_title_bar: on(|saved| saved.system_title_bar),
         system_colors: on(|saved| saved.system_colors),
     }
@@ -135,6 +143,7 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
         "subtitles": settings.subtitles,
         "api": settings.api,
         "device": settings.device,
+        "theme": settings.theme,
         "system_title_bar": settings.system_title_bar,
         "system_colors": settings.system_colors,
         "update_reminders": settings.update_reminders,
@@ -170,6 +179,7 @@ mod tests {
             subtitles: Some(true),
             api: Some(false),
             device: Some("GPU".to_owned()),
+            theme: Some("dark".to_owned()),
             system_title_bar: Some(true),
             system_colors: Some(true),
             update_reminders: Some(true),
@@ -194,6 +204,7 @@ mod tests {
             subtitles: None,
             api: None,
             device: None,
+            theme: None,
             system_title_bar: None,
             system_colors: None,
             update_reminders: None,

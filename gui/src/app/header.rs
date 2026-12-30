@@ -26,6 +26,7 @@ enum Tab {
     Vocals,
     Transcribe,
     Settings,
+    Appearance,
     About,
 }
 
@@ -79,6 +80,7 @@ impl App {
                 (Tab::Vocals, separate::VOCALS_TITLE, true),
                 (Tab::Transcribe, transcribe::TITLE, true),
                 (Tab::Settings, settings::TITLE, true),
+                (Tab::Appearance, settings::APPEARANCE_TITLE, true),
                 (Tab::About, vino_ui::about::TITLE, true),
             ];
             for (tab, name, enabled) in tabs {
@@ -99,6 +101,7 @@ impl App {
             Page::Vocals => Tab::Vocals,
             Page::Transcribe => Tab::Transcribe,
             Page::Settings => Tab::Settings,
+            Page::Appearance => Tab::Appearance,
             Page::About => Tab::About,
         }
     }
@@ -110,6 +113,7 @@ impl App {
             Tab::Vocals => self.page = Page::Vocals,
             Tab::Transcribe => self.page = Page::Transcribe,
             Tab::Settings => self.open_settings(),
+            Tab::Appearance => self.open_appearance(),
             Tab::About => self.open_about(),
             Tab::Files | Tab::Reading => self.page = Page::Reader,
         }
