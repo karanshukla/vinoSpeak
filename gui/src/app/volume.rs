@@ -16,8 +16,7 @@ impl App {
     pub(super) fn volume_controls(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = GAP;
-            if self.mute_button(ui).clicked() {
-                self.muted = !self.muted;
+            if self.mute_button(ui).changed() {
                 self.volume_changed();
             }
             if self.volume_slider(ui).changed() {
@@ -27,14 +26,14 @@ impl App {
         });
     }
 
-    fn mute_button(&self, ui: &mut egui::Ui) -> egui::Response {
-        let name = if self.muted { "Unmute" } else { "Mute" };
-        let icon = if self.heard_volume() == 0.0 {
-            Icon::VolumeOff
-        } else {
-            Icon::Speaker
-        };
-        widgets::icon_button(ui, ButtonKind::Ghost, icon, name)
+    fn mute_button(&mut self, ui: &mut egui::Ui) -> egui::Response {
+        widgets::toggle_button(
+            ui,
+            &mut self.muted,
+            ButtonKind::Ghost,
+            Icon::VolumeOff,
+            "Mute",
+        )
     }
 
     fn volume_slider(&mut self, ui: &mut egui::Ui) -> egui::Response {

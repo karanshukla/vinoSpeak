@@ -105,7 +105,14 @@ impl App {
                             let name = format!("Say word {} as", n + 1);
                             ui.ctx()
                                 .accesskit_node_builder(shown.id, |node| node.set_label(name));
-                            if ui.add(Button::ghost("Remove").small()).clicked() {
+                            let what = if word.trim().is_empty() {
+                                format!("word {}", n + 1)
+                            } else {
+                                word.trim().to_owned()
+                            };
+                            if a11y::for_what(ui.add(Button::ghost("Remove").small()), &what)
+                                .clicked()
+                            {
                                 remove = Some(n);
                             }
                         });

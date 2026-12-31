@@ -290,17 +290,23 @@ impl App {
                         ui.add_enabled_ui(!self.separate.running, |ui| {
                             controls::in_order(ui, |ui| {
                                 ui.spacing_mut().item_spacing.x = 8.0;
-                                ui.add(widgets::field(
+                                let start = ui.add(widgets::field(
                                     &mut self.separate.start_text,
                                     "Start",
                                     TIME_WIDTH,
                                 ));
+                                ui.ctx().accesskit_node_builder(start.id, |node| {
+                                    node.set_label("Region start");
+                                });
                                 widgets::muted(ui, "to");
-                                ui.add(widgets::field(
+                                let end = ui.add(widgets::field(
                                     &mut self.separate.end_text,
                                     "End",
                                     TIME_WIDTH,
                                 ));
+                                ui.ctx().accesskit_node_builder(end.id, |node| {
+                                    node.set_label("Region end");
+                                });
                             });
                         });
                     });
@@ -321,11 +327,12 @@ impl App {
                     if self.separate.running {
                         controls::in_order(ui, |ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
-                            widgets::spinner(ui);
                             if let Some((done, total)) = self.separate.progress
                                 && total > 0
                             {
                                 widgets::progress(ui, done as f32 / total as f32, 120.0);
+                            } else {
+                                widgets::spinner(ui);
                             }
                             if ui.add(Button::secondary("Cancel").small()).clicked() {
                                 cancel_sep = true;
@@ -333,10 +340,12 @@ impl App {
                         });
                     } else {
                         let ready = self.separate.file.is_some();
-                        if ui
-                            .add_enabled(ready, Button::primary(kind.run_label()))
-                            .clicked()
-                        {
+                        let run_btn = if self.separate.result.is_some() {
+                            Button::tonal(kind.run_label())
+                        } else {
+                            Button::primary(kind.run_label())
+                        };
+                        if ui.add_enabled(ready, run_btn).clicked() {
                             start_sep = true;
                         }
                     }
@@ -395,26 +404,15 @@ impl App {
                             self.separate.muted = false;
                             volume_changed = true;
                         }
-                        let silent = self.separate.muted || self.separate.volume_pct == 0;
-                        let mute_icon = if silent {
-                            Icon::VolumeOff
-                        } else {
-                            Icon::Speaker
-                        };
-                        let mute_label = if self.separate.muted {
-                            "Unmute stems"
-                        } else {
-                            "Mute stems"
-                        };
-                        if widgets::icon_button(
+                        if widgets::toggle_button(
                             ui,
+                            &mut self.separate.muted,
                             widgets::ButtonKind::Ghost,
-                            mute_icon,
-                            mute_label,
+                            Icon::VolumeOff,
+                            "Mute stems",
                         )
-                        .clicked()
+                        .changed()
                         {
-                            self.separate.muted = !self.separate.muted;
                             volume_changed = true;
                         }
                     });
