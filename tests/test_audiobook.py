@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -118,6 +119,11 @@ def test_ffmpeg_dying_under_way_is_reported_and_not_waited_for(tmp_path, ffmpeg)
     with pytest.raises(RuntimeError, match="no encoder"):
         save(audiobook.target(tmp_path / "out" / "b.m4b"), book)
     assert names(tmp_path / "out") == []
+
+
+def test_ctrl_c_in_the_terminal_does_not_reach_ffmpeg(tmp_path, ffmpeg):
+    with audiobook._Encoder(tmp_path / "a.m4a") as encoder:
+        assert os.getpgid(encoder._process.pid) != os.getpgid(0)
 
 
 def test_speech_failing_partway_leaves_nothing(tmp_path, ffmpeg):
