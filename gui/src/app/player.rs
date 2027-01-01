@@ -279,10 +279,16 @@ impl App {
     fn read_aloud_button(&mut self, ui: &mut egui::Ui) {
         let p = theme::palette(ui.ctx());
         let readable = matches!(self.preview, Some(Ok(_))) && !self.model.deleting;
+        let left_off = self.left_off.filter(|_| readable);
+        let name = if left_off.is_some() {
+            "Continue"
+        } else {
+            "Read aloud"
+        };
         let button = play_button(
             ui,
             Icon::Play,
-            "Read aloud",
+            name,
             p.primary_fill,
             p.primary_text,
             readable,
@@ -291,8 +297,23 @@ impl App {
             let ctx = ui.ctx().clone();
             self.read_aloud(&ctx);
         }
-        let shown = ui.label(RichText::new("Read aloud").family(theme::semibold()));
-        a11y::decorative(ui, shown.id);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let lines = if left_off.is_some() { 2.0 } else { 1.0 };
+            let line = ui.text_style_height(&egui::TextStyle::Body);
+            ui.add_space((BUTTON_DIAMETER - lines * line).max(0.0) / 2.0);
+            let shown = ui.label(RichText::new(name).family(theme::semibold()));
+            a11y::decorative(ui, shown.id);
+            if let Some(at) = left_off {
+                let over = ui
+                    .link(RichText::new("Start over").size(12.5))
+                    .on_hover_text(format!("You stopped at {:.0}%", at * 100.0));
+                if over.clicked() {
+                    let ctx = ui.ctx().clone();
+                    self.read_from(&ctx, 0.0);
+                }
+            }
+        });
     }
 
     /// Voices by name, under a heading per accent; with a Translate language,

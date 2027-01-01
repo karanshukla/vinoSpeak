@@ -9,6 +9,7 @@
 //!
 //! - `files`: the search, the recent files, the chosen file's preview
 //! - `reading`: the worker and the reading under way
+//! - `position`: where each file was left off
 //! - `model`: the downloaded model's size, voices and deletion
 //! - `german`: the German voices' downloads; `download`: a model row's buttons
 //! - `translation`: the translation model's download, and the Translate picker
@@ -33,6 +34,7 @@ mod lexicon;
 mod media;
 mod model;
 mod player;
+mod position;
 mod reader;
 mod reading;
 mod results;
@@ -61,8 +63,9 @@ use self::model::Model;
 use self::translation::Translation;
 use crate::model_cache;
 use crate::outputs::{self, Output};
+use crate::positions::Positions;
 use crate::search::{Hit, Index, VinoSearch};
-use crate::speech::{self, Part, Reading, Worker};
+use crate::speech::{self, Part, Preview, Reading, Worker};
 use crate::voices::{self, Voice};
 
 const DEFAULT_VOICE: &str = "af_heart";
@@ -137,13 +140,6 @@ pub(crate) enum Page {
     About,
 }
 
-/// The chosen file's text, as vinospeak gives it: what the worker is sent
-/// to say, and what the reader shows.
-struct Preview {
-    text: String,
-    paragraphs: Vec<String>,
-}
-
 pub struct App {
     index: Arc<dyn Index>,
     vinospeak: PathBuf,
@@ -166,7 +162,12 @@ pub struct App {
     to_open: Option<PathBuf>,
     error: Option<String>,
     selected: Option<Hit>,
-    preview: Option<Result<Preview, String>>,
+    preview: Option<Result<Arc<Preview>, String>>,
+    positions: Positions,
+    /// Where the previewed text was left off, 0 to 1, if it was.
+    left_off: Option<f32>,
+    /// The sentence the reader last marked, while one is playing.
+    marked: Option<speech::Place>,
     /// Counts the previews asked for, so a late one for another file or part is dropped.
     previewed: u64,
     /// The part of the selected session shown and read.
@@ -270,6 +271,9 @@ impl App {
         if let Some(path) = crate::settings::path() {
             app.remember(path);
         }
+        if let Some(path) = crate::positions::path() {
+            app.positions = Positions::load(path);
+        }
         if let Ok(query) = std::env::var("VINOSPEAK_GUI_QUERY") {
             app.type_query(&query);
         }
@@ -320,6 +324,9 @@ impl App {
             error: None,
             selected: None,
             preview: None,
+            positions: Positions::default(),
+            left_off: None,
+            marked: None,
             previewed: 0,
             part: Part::Summary,
             voices,
@@ -599,6 +606,13 @@ impl App {
                     self.reader(ui, inset, top, bar);
                 }
             });
+    }
+}
+
+impl Drop for App {
+    /// Closing the window mid-reading leaves off there.
+    fn drop(&mut self) {
+        self.note_position();
     }
 }
 

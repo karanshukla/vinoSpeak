@@ -179,6 +179,20 @@ far ahead if stopped. Volume scaling happens on float32 samples before writing
 to the player pipe, and progress is tracked by character share of the source
 text.
 
+## The sentence being spoken
+
+`vinospeak --serve` sends a `sentence` event as playback enters each one, in
+characters of the text it was sent, so the window needs no sentence rules of its
+own. `Sentences` in `serve.py` weighs each sentence by its respelled length, as
+progress does. Inside a chunk (up to 400 characters) the position is still
+estimated from character share, so the mark can change a little early or late
+mid-chunk; it is right again at the next chunk.
+
+The window keeps the sentence's first 120 characters with the position. If the
+file changes, it looks for that sentence and takes the copy nearest to the old
+position, or the old position itself when the sentence is gone. SSML has no
+positions, since it can only be read from the start.
+
 ## Model verification and sessions
 
 Downloads are pinned to a Hugging Face commit with per-file SHA-256 digests. A

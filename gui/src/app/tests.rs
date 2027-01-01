@@ -1519,6 +1519,27 @@ fn the_player_says_it_is_starting_until_the_first_audio() {
     wait_for(&mut h, "Speaking");
 }
 
+/// A reading of notes.md already heard, with no worker behind it.
+fn reading_of(scratch: &Scratch, id: u64) -> crate::speech::Reading {
+    crate::speech::Reading {
+        id,
+        file: scratch.0.join("notes.md"),
+        part: crate::speech::Part::Summary,
+        preview: Arc::new(crate::speech::Preview::new("Read me.".to_owned())),
+        sentence: None,
+        place: None,
+        noted: Instant::now(),
+        started: Instant::now(),
+        stop_sent: None,
+        translated_into: None,
+        heard: true,
+        done: 0.0,
+        paused_at: None,
+        length: Duration::ZERO,
+        chosen: crate::speech::Chosen::default(),
+    }
+}
+
 #[test]
 fn the_choices_stay_put_when_a_reading_starts() {
     let scratch = Scratch::new();
@@ -1530,16 +1551,9 @@ fn the_choices_stay_put_when_a_reading_starts() {
     let before = places(&h);
     for heard in [false, true] {
         h.state_mut().reading = Some(crate::speech::Reading {
-            id: 1,
-            file: scratch.0.join("notes.md"),
-            started: Instant::now(),
-            stop_sent: None,
             translated_into: crate::translation::target("fr-fr"),
             heard,
-            done: 0.0,
-            paused_at: None,
-            length: Duration::ZERO,
-            chosen: crate::speech::Chosen::default(),
+            ..reading_of(&scratch, 1)
         });
         h.run_steps(3);
         assert!(h.query_by_label("Stop").is_some());
@@ -1586,18 +1600,7 @@ fn a_restored_language_brings_a_voice_that_speaks_it() {
 fn the_bar_shows_how_far_the_reading_is_and_never_goes_back() {
     let scratch = Scratch::new();
     let mut h = translating_window(&scratch);
-    h.state_mut().reading = Some(crate::speech::Reading {
-        id: 7,
-        file: scratch.0.join("notes.md"),
-        started: Instant::now(),
-        stop_sent: None,
-        translated_into: None,
-        heard: true,
-        done: 0.0,
-        paused_at: None,
-        length: Duration::ZERO,
-        chosen: crate::speech::Chosen::default(),
-    });
+    h.state_mut().reading = Some(reading_of(&scratch, 7));
     for (done, expected) in [(0.4, 0.4), (0.2, 0.4), (0.9, 0.9)] {
         h.state_mut().on_progress(7, done);
         assert_eq!(h.state().reading.as_ref().unwrap().done, expected);
@@ -1792,13 +1795,13 @@ fn the_original_is_a_toggle_away_and_an_untranslated_reading_brings_it_back() {
     h.run();
     assert!(shows(&h, "[fr-fr] The first piece."));
     h.get_by_role_and_label(Role::Button, "Stop").click();
-    wait_for(&mut h, "Read aloud");
+    wait_for(&mut h, "Continue");
     assert!(
         shows(&h, "[fr-fr] The first piece."),
         "kept once the reading ends"
     );
     pick_language(&mut h, "Don't translate");
-    h.get_by_role_and_label(Role::Button, "Read aloud").click();
+    h.get_by_role_and_label(Role::Button, "Continue").click();
     wait_for(&mut h, "Read me.");
     assert!(!shows(&h, "[fr-fr] The first piece."));
     assert!(h.query_by_label("Original").is_none());
@@ -2024,7 +2027,10 @@ fn what_is_set_once_is_on_its_own_page_in_the_sidebar() {
             "Speech",
             &["Blend with", "German voices", "Pronunciations", "Add word"][..],
         ),
-        ("Audio", &["Output", "Format", "Subtitles"]),
+        (
+            "Audio",
+            &["Output", "Reading positions", "Format", "Subtitles"],
+        ),
         (
             "Models",
             &["Device", "Kokoro voice model", "Translation model"],
@@ -2395,4 +2401,194 @@ fn no_update_is_installed_while_something_is_running() {
     assert!(!h.state().working());
     h.state_mut().transcribe.running = true;
     assert!(h.state().working());
+}
+
+const THREE: &str = "One here.\n\nTwo is here. Three.";
+
+/// Read `name` aloud until it is heard, then have the worker say `sentence` is playing.
+fn hear(h: &mut Harness<'_, App>, button: &str, sentence: &str) {
+    h.get_by_role_and_label(Role::Button, button).click();
+    wait_until(h, "the first audio", |h| {
+        h.state().reading.as_ref().is_some_and(|r| r.heard)
+    });
+    say(h, sentence);
+}
+
+/// The worker says this sentence of the text, all ASCII, is playing.
+fn say(h: &mut Harness<'_, App>, sentence: &str) {
+    let reading = h.state().reading.as_ref().unwrap();
+    let start = reading.preview.text.find(sentence).unwrap();
+    let end = start + sentence.len();
+    let id = reading.id;
+    h.state_mut()
+        .on_sentence(id, crate::speech::Sentence { start, end });
+    h.run_steps(3);
+}
+
+fn stop(h: &mut Harness<'_, App>) {
+    h.get_by_role_and_label(Role::Button, "Stop").click();
+    wait_until(h, "the reading to end", |h| h.state().reading.is_none());
+    h.run_steps(3);
+}
+
+/// The `from` of the last speak request, once there are `count` of them.
+fn read_from(h: &mut Harness<'_, App>, scratch: &Scratch, count: usize) -> f64 {
+    wait_until(h, "the speak request", |_| {
+        scratch.read("calls").matches(r#""op":"speak""#).count() == count
+    });
+    let request: serde_json::Value = serde_json::from_str(&last_speak(h, scratch)).unwrap();
+    request["from"].as_f64().unwrap()
+}
+
+#[test]
+fn the_sentence_being_spoken_is_marked_until_the_reading_ends() {
+    let scratch = Scratch::new();
+    let mut h = notes_window(&scratch, "One here.");
+    hear(&mut h, "Read aloud", "One here.");
+    assert!(selected(&h, "One here."));
+    stop(&mut h);
+    assert!(!selected(&h, "One here."));
+}
+
+#[test]
+fn the_mark_moves_on_with_the_sentence() {
+    let scratch = Scratch::new();
+    let file = scratch.file("notes.md", THREE);
+    let mut h = window(&scratch, FakeIndex::recent(vec![file]));
+    wait_for(&mut h, "One here.");
+    hear(&mut h, "Read aloud", "One here.");
+    say(&mut h, "Three.");
+    assert!(!selected(&h, "One here."));
+    assert!(selected(&h, "Two is here. Three."));
+}
+
+#[test]
+fn a_reading_stopped_partway_continues_at_its_sentence_in_the_next_window() {
+    let scratch = Scratch::new();
+    let kept = scratch.0.join("state/positions.json");
+    let three = |h: f64| (h * THREE.len() as f64) as usize >= THREE.find("Three.").unwrap();
+    let open = || {
+        let file = scratch.file("notes.md", THREE);
+        let mut h = window(&scratch, FakeIndex::recent(vec![file]));
+        h.state_mut().positions = crate::positions::Positions::load(kept.clone());
+        wait_for(&mut h, "One here.");
+        h
+    };
+    let mut h = open();
+    hear(&mut h, "Read aloud", "Three.");
+    drop(h);
+
+    let mut h = open();
+    h.get_by_role_and_label(Role::Button, "Continue").click();
+    assert!(three(read_from(&mut h, &scratch, 2)));
+    stop(&mut h);
+    h.get_by_label("Start over").click();
+    assert_eq!(read_from(&mut h, &scratch, 3), 0.0);
+}
+
+#[test]
+fn a_reading_stopped_in_its_first_sentence_or_finished_starts_over() {
+    let scratch = Scratch::new();
+    let file = scratch.file("notes.md", THREE);
+    let mut h = window(&scratch, FakeIndex::recent(vec![file]));
+    wait_for(&mut h, "One here.");
+    hear(&mut h, "Read aloud", "One here.");
+    stop(&mut h);
+    assert!(h.query_by_label("Start over").is_none());
+
+    hear(&mut h, "Read aloud", "Three.");
+    stop(&mut h);
+    assert!(h.query_by_label("Start over").is_some());
+    scratch.mode("quick");
+    h.get_by_role_and_label(Role::Button, "Continue").click();
+    wait_for(&mut h, "Finished notes.md");
+    wait_until(&mut h, "the place forgotten", |h| {
+        h.query_by_label("Start over").is_none()
+    });
+}
+
+#[test]
+fn a_reading_stopped_before_it_is_heard_keeps_the_old_place() {
+    let scratch = Scratch::new();
+    let file = scratch.file("notes.md", THREE);
+    let mut h = window(&scratch, FakeIndex::recent(vec![file]));
+    wait_for(&mut h, "One here.");
+    hear(&mut h, "Read aloud", "Three.");
+    stop(&mut h);
+    let left_off = h.state().left_off;
+    h.state_mut().reading = Some(crate::speech::Reading {
+        heard: false,
+        ..reading_of(&scratch, 9)
+    });
+    h.state_mut().note_position();
+    assert!(left_off.is_some());
+    assert_eq!(h.state().left_off, left_off);
+    h.state_mut().reading = None;
+}
+
+#[test]
+fn a_pause_notes_the_place_and_the_audio_page_clears_it() {
+    let scratch = Scratch::new();
+    let file = scratch.file("notes.md", THREE);
+    let mut h = tall_window(&scratch, FakeIndex::recent(vec![file]));
+    wait_for(&mut h, "One here.");
+    hear(&mut h, "Read aloud", "Three.");
+    assert_eq!(h.state().positions.len(), 0);
+    h.key_press(egui::Key::Space);
+    wait_for(&mut h, "Paused");
+    assert_eq!(h.state().positions.len(), 1);
+    stop(&mut h);
+    h.get_by_role_and_label(Role::Tab, "Audio").click();
+    h.run_steps(3);
+    assert!(shows(&h, "Your place in 1 file"));
+    h.get_by_role_and_label(Role::Button, "Clear").click();
+    h.run_steps(3);
+    assert_eq!(h.state().positions.len(), 0);
+    assert_eq!(h.state().left_off, None);
+}
+
+#[test]
+fn a_new_setting_goes_on_from_the_sentence_playing() {
+    let scratch = Scratch::new();
+    let file = scratch.file("notes.md", THREE);
+    let mut h = window(&scratch, FakeIndex::recent(vec![file]));
+    wait_for(&mut h, "One here.");
+    hear(&mut h, "Read aloud", "Two is here.");
+    h.state_mut().speed = 1.25;
+    let at = (read_from(&mut h, &scratch, 2) * THREE.len() as f64) as usize;
+    let two = THREE.find("Two").unwrap();
+    assert!((two..two + "Two is here.".len()).contains(&at), "{at}");
+}
+
+#[test]
+fn the_text_follows_the_reading_until_scrolled_away() {
+    let scratch = Scratch::new();
+    let text: Vec<String> = (10..90).map(|n| format!("Paragraph {n}.")).collect();
+    let file = scratch.file("notes.md", &text.join("\n\n"));
+    let mut h = window(&scratch, FakeIndex::recent(vec![file]));
+    wait_for(&mut h, "Paragraph 10.");
+    let in_sight = |h: &Harness<'_, App>, n: usize| {
+        let rect = h.get_by_label(&format!("Paragraph {n}.")).rect();
+        rect.top() > 200.0 && rect.bottom() < 700.0
+    };
+    let settle = |h: &mut Harness<'_, App>| h.run_steps(60);
+    hear(&mut h, "Read aloud", "Paragraph 10.");
+    say(&mut h, "Paragraph 50.");
+    settle(&mut h);
+    assert!(in_sight(&h, 50), "scrolled along");
+
+    let over_the_text = h.get_by_label("Paragraph 50.").rect().center();
+    h.hover_at(over_the_text);
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 5000.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    });
+    settle(&mut h);
+    assert!(in_sight(&h, 11), "scrolled back to the top by hand");
+    say(&mut h, "Paragraph 51.");
+    settle(&mut h);
+    assert!(in_sight(&h, 11), "left where it was scrolled to");
 }

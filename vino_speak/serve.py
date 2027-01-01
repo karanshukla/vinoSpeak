@@ -27,6 +27,9 @@ Events, one a line on stdout:
         lies in the whole text, as progress counts it)
     {"event": "first-audio", "id": 1, "ms": 812}  (from the request to the first sample played)
     {"event": "progress", "id": 1, "done": 0.42}  (how far through the whole text playback is, 0 to 1)
+    {"event": "sentence", "id": 1, "start": 120, "end": 188}
+        (the sentence now playing, in characters of the whole text as it was
+        sent; not for SSML or a translated reading)
     {"event": "done", "id": 1, "stopped": false}
     {"event": "error", "id": 1, "message": "..."}  (id null for a request that didn't parse)
     {"event": "saving", "id": 2, "done": 0.4}       (how much of a save is synthesized, 0 to 1)
@@ -44,7 +47,9 @@ import json
 import sys
 import threading
 import time
+from bisect import bisect_left
 from collections.abc import Callable, Iterable, Iterator
+from itertools import accumulate
 from pathlib import Path
 from typing import IO, Any, Protocol
 
@@ -174,6 +179,32 @@ def resumed(text: str, request: dict[str, Any]) -> tuple[str, float]:
     return text[start:], start / len(text)
 
 
+class Sentences:
+    """Which sentence of `text` a share of its playback falls in. Playback is
+    counted in the characters spoken, so each sentence weighs what it does
+    once respelled (pinned by
+    `test_serve.py::test_a_respelled_sentence_counts_as_long_as_it_is_said`)."""
+
+    def __init__(self, text: str, lexicon: Lexicon | None, offset: int) -> None:
+        from .ssml import is_ssml
+        from .text import sentence_spans
+
+        spans = [] if is_ssml(text) else sentence_spans(text)
+        self._spans = [(start + offset, end + offset) for start, end in spans]
+        said = (text[start:end] for start, end in spans)
+        self._ends = list(
+            accumulate(len(" ".join((lexicon.apply(s) if lexicon else s).split())) for s in said)
+        )
+
+    def at(self, done: float) -> tuple[int, int] | None:
+        """A share on the border of two sentences is still the first (pinned by
+        `test_serve.py::test_the_sentence_playing_is_sent_once_as_it_changes`)."""
+        if not self._spans:
+            return None
+        nearest = bisect_left(self._ends, round(done * self._ends[-1]))
+        return self._spans[min(nearest, len(self._spans) - 1)]
+
+
 def _ms(since: float) -> int:
     return round((time.monotonic() - since) * 1000)
 
@@ -193,6 +224,9 @@ def _no_translator() -> Translates:
 
 
 class Reading:
+    sentences: Sentences | None = None
+    sentence: tuple[int, int] | None = None
+
     def __init__(
         self,
         synthesizer: Speaker,
@@ -210,6 +244,7 @@ class Reading:
         audio_device = request.get("audio_device")
         if not isinstance(text, str) or not isinstance(speed, int | float):
             raise ValueError("A speak request needs text, and a number for speed.")
+        whole = len(text)
         text, self.offset = resumed(text, request)
         self.shown = self.offset
         volume = volume_of(request)
@@ -217,6 +252,8 @@ class Reading:
         if target is not None and not isinstance(target, str):
             raise ValueError("translate must be a language, or null.")
         translator = Announced(translators(), emit, self.id, self._whole) if target else None
+        if not target:
+            self.sentences = Sentences(text, synthesizer.lexicon, whole - len(text))
         emit({"event": "started", "id": self.id})
         self.speech = synthesizer.speak(
             text,
@@ -241,10 +278,17 @@ class Reading:
         """Sent once it has moved a step, so a long reading sends a few hundred
         events, not one per slice (pinned by
         `test_serve.py::test_progress_is_sent_in_steps_up_to_the_end`)."""
+        self._announce_sentence(done)
         done = self._whole(done)
         if done - self.shown >= PROGRESS_STEP or (done >= 1.0 > self.shown):
             self.shown = done
             self.emit({"event": "progress", "id": self.id, "done": round(done, 3)})
+
+    def _announce_sentence(self, done: float) -> None:
+        now = self.sentences.at(done) if self.sentences else None
+        if now is not None and now != self.sentence:
+            self.sentence = now
+            self.emit({"event": "sentence", "id": self.id, "start": now[0], "end": now[1]})
 
     def _watch(self) -> None:
         try:

@@ -4,7 +4,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
@@ -124,6 +124,90 @@ pub fn paragraphs(text: &str) -> Vec<String> {
     out
 }
 
+/// A file's text as vinospeak gives it: what the worker is sent to say, and
+/// what the reader shows.
+pub struct Preview {
+    pub text: String,
+    pub paragraphs: Vec<String>,
+}
+
+/// A sentence of a preview's text, in characters of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sentence {
+    pub start: usize,
+    pub end: usize,
+}
+
+/// Where a sentence is shown: the paragraph, and the bytes of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    pub paragraph: usize,
+    pub bytes: std::ops::Range<usize>,
+}
+
+/// The characters that say something, which `paragraphs` keeps all of.
+fn inked(text: &str) -> impl Iterator<Item = (usize, char)> {
+    text.char_indices().filter(|(_, c)| !c.is_whitespace())
+}
+
+impl Preview {
+    pub fn new(text: String) -> Self {
+        Self {
+            paragraphs: paragraphs(&text),
+            text,
+        }
+    }
+
+    fn byte(&self, character: usize) -> usize {
+        self.text
+            .char_indices()
+            .nth(character)
+            .map_or(self.text.len(), |(byte, _)| byte)
+    }
+
+    pub fn said(&self, sentence: Sentence) -> &str {
+        let (start, end) = (self.byte(sentence.start), self.byte(sentence.end));
+        self.text.get(start..end).unwrap_or_default()
+    }
+
+    /// Whether nothing but space comes before the sentence.
+    pub fn starts_with(&self, sentence: Sentence) -> bool {
+        self.text
+            .chars()
+            .take(sentence.start)
+            .all(char::is_whitespace)
+    }
+
+    /// The middle of the sentence, 0 to 1 into the text: inside it however
+    /// the share is rounded, where its start could fall to the one before.
+    pub fn share(&self, sentence: Sentence) -> f32 {
+        let middle = (sentence.start + sentence.end) as f32 / 2.0;
+        (middle / self.text.chars().count().max(1) as f32).min(1.0)
+    }
+
+    /// Where the sentence is shown, found by counting the characters that
+    /// aren't space (pinned by
+    /// `speech::tests::a_sentence_is_placed_in_its_paragraph_whatever_the_space_between`).
+    pub fn place(&self, sentence: Sentence) -> Option<Place> {
+        let mut before = inked(&self.text[..self.byte(sentence.start)]).count();
+        let length = inked(self.said(sentence)).count();
+        for (paragraph, text) in self.paragraphs.iter().enumerate() {
+            let inside = inked(text).count();
+            if before >= inside {
+                before -= inside;
+                continue;
+            }
+            let (start, _) = inked(text).nth(before)?;
+            let (last, c) = inked(text).skip(before).take(length).last()?;
+            return Some(Place {
+                paragraph,
+                bytes: start..last + c.len_utf8(),
+            });
+        }
+        None
+    }
+}
+
 /// The last thing vinospeak said on stderr, without argparse's prefix.
 pub fn last_line(stderr: &str) -> String {
     let line = stderr
@@ -148,6 +232,11 @@ pub enum Event {
     Progress {
         id: u64,
         done: f32,
+    },
+    /// The sentence now playing.
+    Sentence {
+        id: u64,
+        sentence: Sentence,
     },
     /// A piece of the text, translated.
     Translated {
@@ -196,6 +285,20 @@ fn event(line: &str) -> Option<Event> {
                 .and_then(serde_json::Value::as_f64)?
                 .clamp(0.0, 1.0) as f32,
         },
+        "sentence" => {
+            let at = |key| {
+                v.get(key)
+                    .and_then(serde_json::Value::as_u64)
+                    .and_then(|n| usize::try_from(n).ok())
+            };
+            Event::Sentence {
+                id: id?,
+                sentence: Sentence {
+                    start: at("start")?,
+                    end: at("end")?,
+                },
+            }
+        }
         "translated" => {
             let share = |key| {
                 v.get(key)
@@ -458,6 +561,14 @@ pub struct Translated {
 pub struct Reading {
     pub id: u64,
     pub file: PathBuf,
+    pub part: Part,
+    pub preview: Arc<Preview>,
+    /// The sentence playing, and where it is shown; None until the first is
+    /// heard, and throughout a translated reading.
+    pub sentence: Option<Sentence>,
+    pub place: Option<Place>,
+    /// When its position was last written down.
+    pub noted: Instant,
     pub started: Instant,
     pub stop_sent: Option<Instant>,
     /// The language it is being translated into, if any.
@@ -504,6 +615,12 @@ pub fn spoken_length(text: &str, speed: f32) -> Duration {
 }
 
 impl Reading {
+    /// Where to read from again to go on with what is playing.
+    pub fn at(&self) -> f32 {
+        self.sentence
+            .map_or(self.done, |sentence| self.preview.share(sentence))
+    }
+
     /// How long it has played, not counting a pause.
     pub fn played(&self) -> Duration {
         self.paused_at.unwrap_or_else(Instant::now) - self.started
@@ -521,7 +638,44 @@ mod tests {
     }
 
     #[test]
+    fn a_sentence_is_placed_in_its_paragraph_whatever_the_space_between() {
+        let preview = Preview::new("\n\nÉté one.\n\n \nTwo  is\nlong. Three.\n".to_owned());
+        let shown = |said: &str| {
+            let start = preview.text[..preview.text.find(said).unwrap()]
+                .chars()
+                .count();
+            let end = start + said.chars().count();
+            let sentence = Sentence { start, end };
+            assert_eq!(preview.said(sentence), said);
+            let place = preview.place(sentence).unwrap();
+            (
+                place.paragraph,
+                preview.paragraphs[place.paragraph][place.bytes].to_owned(),
+            )
+        };
+        assert_eq!(shown("Été one."), (0, "Été one.".to_owned()));
+        assert_eq!(shown("Two  is\nlong."), (1, "Two is long.".to_owned()));
+        assert_eq!(shown("Three."), (1, "Three.".to_owned()));
+    }
+
+    #[test]
+    fn a_sentence_past_the_text_is_nowhere() {
+        let preview = Preview::new("One.".to_owned());
+        let past = Sentence { start: 40, end: 50 };
+        assert_eq!(preview.said(past), "");
+        assert_eq!(preview.place(past), None);
+        assert_eq!(preview.place(Sentence { start: 3, end: 1 }), None);
+    }
+
+    #[test]
     fn worker_events_are_read_from_json_lines() {
+        assert_eq!(
+            event(r#"{"event": "sentence", "id": 2, "start": 4, "end": 9}"#),
+            Some(Event::Sentence {
+                id: 2,
+                sentence: Sentence { start: 4, end: 9 }
+            })
+        );
         assert_eq!(
             event(r#"{"event": "ready", "load_ms": 1}"#),
             Some(Event::Ready)

@@ -1,6 +1,13 @@
 import pytest
 
-from vino_speak.text import MAX_CHUNK_CHARS, chunks, sentence_start, sentences, speakable_end
+from vino_speak.text import (
+    MAX_CHUNK_CHARS,
+    chunks,
+    sentence_spans,
+    sentence_start,
+    sentences,
+    speakable_end,
+)
 
 SENTENCE = "This sentence is here to be about one hundred characters long so the chunk sizes are easy to read."
 
@@ -87,6 +94,13 @@ def test_a_sentence_starts_after_the_break_before_it():
         two,
     ]
     assert sentence_start(text, three) == sentence_start(text, len(text)) == three
+
+
+def test_the_spans_hold_each_sentence_without_the_space_around_it():
+    text = "\n One here.  Dr. Two\nis long.\n\n\nThree \n"
+    said = [text[start:end] for start, end in sentence_spans(text)]
+    assert said == ["One here.", "Dr. Two\nis long.", "Three"]
+    assert sentence_spans(" \n\n ") == []
 
 
 def test_a_word_that_ends_like_an_abbreviation_still_ends_its_sentence():

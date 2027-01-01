@@ -523,6 +523,49 @@ def test_its_progress_and_pieces_are_placed_in_the_whole_text():
     assert [e["done"] for e in sent] == [0.75, 1.0]
 
 
+def sentences_sent(request, *shares, lexicon=None):
+    """The sentences the window is told of as playback passes each share."""
+    synthesizer = FakeSynthesizer()
+    synthesizer.lexicon = lexicon
+    events = []
+    reading = serve.Reading(synthesizer, {"id": 1, **request}, events.append, FakeTranslator)
+    for done in shares:
+        synthesizer.on_progress(done)
+    reading.stop()
+    text = request["text"]
+    return [text[e["start"] : e["end"]] for e in events if e["event"] == "sentence"]
+
+
+def test_the_sentence_playing_is_sent_once_as_it_changes():
+    request = {"text": "Une été.  Two two.\n\nThree333"}
+    border = 8 / 24
+    assert sentences_sent(request, 0.01, 0.2, border) == ["Une été."]
+    assert sentences_sent(request, border, border + 0.05, 0.99, 1.0) == [
+        "Une été.",
+        "Two two.",
+        "Three333",
+    ]
+
+
+def test_a_reading_from_the_middle_places_its_sentences_in_the_whole_text():
+    request = {"text": "First one. Second one. Third one.", "from": 0.5}
+    assert sentences_sent(request, 0.1, 0.9) == ["Second one.", "Third one."]
+
+
+def test_a_respelled_sentence_counts_as_long_as_it_is_said():
+    request = {"text": "ab. cdefghi."}
+    lexicon = Lexicon({"ab": "a very long respelling"})
+    assert sentences_sent(request, 0.5) == ["cdefghi."]
+    assert sentences_sent(request, 0.5, lexicon=lexicon) == ["ab."]
+
+
+@pytest.mark.parametrize(
+    "request_", [{"text": "<speak>One. Two.</speak>"}, {"text": "One. Two.", "translate": "es"}]
+)
+def test_ssml_and_a_translation_send_no_sentences(request_):
+    assert sentences_sent(request_, 0.1, 0.9) == []
+
+
 @pytest.mark.parametrize("at", [1, 1.5, -0.1, True, "0.5"])
 def test_a_from_outside_0_up_to_1_is_refused(at):
     _, events = run({"op": "speak", "id": 7, "text": "Hi.", "from": at})

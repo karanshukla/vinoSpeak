@@ -3,6 +3,7 @@
 //! on a thread and comes back as a `Reply`.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use vino_ui::eframe::egui;
@@ -146,6 +147,7 @@ impl App {
     /// The selected file's text, as vinospeak will say it.
     pub(super) fn load_preview(&mut self, ctx: &egui::Context) {
         self.preview = None;
+        self.left_off = None;
         self.previewed += 1;
         let Some(hit) = self.selected.clone().filter(|h| h.kind != Kind::Image) else {
             return;
@@ -299,13 +301,11 @@ impl App {
             return;
         }
         let preview = text
-            .map(|text| Preview {
-                paragraphs: speech::paragraphs(&text),
-                text,
-            })
+            .map(|text| Arc::new(Preview::new(text)))
             .map_err(|e| format!("{e:#}"));
         let readable = preview.is_ok();
         self.preview = Some(preview);
+        self.find_left_off();
         if readable {
             self.start_worker(ctx);
         }
