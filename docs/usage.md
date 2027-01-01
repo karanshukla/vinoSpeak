@@ -16,6 +16,9 @@ Use `--kind plain|markdown|document` to override suffix detection.
 [vinoSearch](https://github.com/karanshukla/vinoSearch), speaking each line as a
 separate sentence. Non-UTF-8 files are rejected.
 
+An `.epub` is read in order, without its contents list, page numbers and footnote
+markers. Copy-protected (DRM) books are refused.
+
 For Markdown, headings, list items, and table rows become separate sentences;
 links keep their text, images are dropped, bare URLs are read by hostname, and
 fenced code blocks become `"Code skipped."`. Pass `--print-text` to inspect
@@ -102,6 +105,28 @@ once complete. `--subtitles` writes timed `.srt` or `.vtt` cues (synthesizing
 one sentence at a time). In the desktop window, **Save as** exports in the
 background without interrupting playback, using the format and subtitle options
 on the **Audio** page.
+
+### Audiobooks
+
+```bash
+vinospeak --file book.epub --output book.m4b                 # one file, chapters marked
+vinospeak --file book.epub --output book.mp3 --by-chapter    # book/01 One.mp3, book/02 Two.mp3
+```
+
+An `.m4b` needs [`ffmpeg`](install.md#ffmpeg). Without it you get a folder of
+MP3s, one for each chapter, and a message saying so. `--by-chapter` writes that
+folder in any other format. A folder that already has files in it is refused.
+
+| Source | Chapters |
+|---|---|
+| EPUB | Its table of contents, two levels deep. Without one, each page |
+| Markdown | The highest heading level used more than once. A single `#` heading is the title |
+| Anything else | One |
+
+The title and author are written as tags, and an EPUB's cover goes into the
+`.m4b`. With `--subtitles`, an `.m4b` gets one file and a folder gets one for
+each chapter. `--translate` translates the text and leaves chapter titles as
+they are. In the desktop window, pick **Audiobook** as the **Save as** format.
 
 ## Voices
 

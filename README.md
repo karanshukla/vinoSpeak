@@ -10,9 +10,10 @@ vinoSpeak reads your files aloud, from the terminal or a desktop window. It runs
 
 ## What it does
 
-- Reads text, Markdown and [vinoWhisper](https://github.com/karanshukla/vinoWhisper) sessions. PDFs, DOCX and slides work through [vinoSearch](https://github.com/karanshukla/vinoSearch).
+- Reads text, Markdown, EPUB and [vinoWhisper](https://github.com/karanshukla/vinoWhisper) sessions. PDFs, DOCX and slides work through [vinoSearch](https://github.com/karanshukla/vinoSearch).
 - Starts on the first sentence while it works on the rest.
 - Saves to WAV, FLAC, OGG, Opus or MP3, with subtitles.
+- Turns an EPUB or Markdown file into an audiobook with chapters.
 - Speaks English, Spanish, French, Italian, Portuguese, Hindi and German.
 - Blends voices, changes speed, and takes SSML and your own pronunciations.
 - Translates before reading, with a local model.
@@ -46,6 +47,7 @@ No `sudo` needed. You get the window too. For the terminal command without it, a
 vinospeak "Hello."
 vinospeak --file notes.md
 vinospeak --file notes.md --output notes.mp3 --subtitles notes.srt
+vinospeak --file book.epub --output book.m4b             # an audiobook; needs ffmpeg
 some-command | vinospeak --file -
 vinospeak "Hola." --voice ef_dora --speed 1.2
 vinospeak "Hello." --voice "af_heart(2)+bm_george(1)"    # blend two voices

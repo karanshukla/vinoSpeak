@@ -18,9 +18,12 @@ vino_speak/
               phonemes; each voice its own model (german_*_pins.json)
   voices.py   voice ids, the voices on offer (read from the pins), blends; no numpy
   save.py     speech to .wav/.flac/.ogg/.opus/.mp3 a chunk at a time; subtitles.py its cues
+  audiobook.py  a book (book.py: an EPUB's or Markdown's chapters) to .m4b through ffmpeg,
+              or to a folder with a file for each chapter
   script.py   plan(): text or SSML (ssml.py) respelled (lexicon.py) into synthesis steps
   translate.py  --translate: SmolLM3-3B (translation_pins.json) loaded at first use, pieces streamed
   readable.py a file as text worth hearing: markdown, extracted documents, plain
+  epub.py     an EPUB cut at its table of contents; stdlib only
   session.py  a vinoWhisper .vwsession read as its summary or transcript
   serve.py    vinospeak --serve: the window's worker, JSON lines on stdin/stdout
   api_server.py  vinospeak --http: OpenAI's /v1/audio/speech on loopback (stdlib http.server)

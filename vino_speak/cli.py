@@ -10,6 +10,9 @@ from pathlib import Path
 from . import (
     __version__,
     api_server,
+    audiobook,
+    book,
+    epub,
     german,
     lexicon,
     model,
@@ -18,6 +21,7 @@ from . import (
     serve,
     session,
     ssml,
+    subtitles,
     translate,
     voices,
 )
@@ -97,7 +101,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output",
         type=Path,
-        help="Write audio to a file (.wav, .flac, .ogg, .opus, .mp3).",
+        help="Write audio to a file (.wav, .flac, .ogg, .opus, .mp3, or .m4b, an audiobook "
+        "with chapters; without ffmpeg, a folder of MP3s).",
+    )
+    parser.add_argument(
+        "--by-chapter",
+        action="store_true",
+        help="With --output book.mp3, write a folder named book with a file for each chapter.",
     )
     parser.add_argument(
         "--subtitles",
@@ -304,11 +314,16 @@ def text_to_speak(parser: argparse.ArgumentParser, arguments: argparse.Namespace
         parser.error("--part applies only to vinoWhisper sessions (--file x.vwsession)")
     if is_session and arguments.kind:
         parser.error("--kind does not apply to a vinoWhisper session")
+    is_epub = arguments.file is not None and epub.is_epub(arguments.file)
+    if is_epub and arguments.kind:
+        parser.error("--kind does not apply to an EPUB")
     try:
         if arguments.file is None:
             text: str = arguments.text
         elif is_session:
             text = session.read(arguments.file, arguments.part)
+        elif is_epub:
+            text = epub.read(arguments.file)
         else:
             text = readable.read(arguments.file, arguments.kind)
     except (OSError, ValueError) as error:
@@ -402,6 +417,62 @@ def play_or_save(
         print(f"Subtitles saved to {arguments.subtitles}")
 
 
+def saves_a_book(arguments: argparse.Namespace) -> bool:
+    output = arguments.output
+    return output is not None and (arguments.by_chapter or audiobook.is_audiobook(output))
+
+
+def book_to_save(arguments: argparse.Namespace, text: str) -> book.Book:
+    """--file's chapters if it is a kind that has them, else its text as one."""
+    path = arguments.file
+    if path is not None and arguments.kind is None and book.has_chapters(path):
+        return book.load(path)
+    named = path is not None and str(path) != "-"
+    return book.of_text(text, path.stem if named else arguments.output.stem)
+
+
+def save_audiobook(
+    parser: argparse.ArgumentParser,
+    arguments: argparse.Namespace,
+    text: str,
+    respellings: lexicon.Lexicon,
+    translated: Callable[[str], str] | None = None,
+) -> None:
+    try:
+        to = audiobook.target(arguments.output, arguments.by_chapter)
+        if arguments.subtitles is not None:
+            subtitles.check_suffix(arguments.subtitles)
+        found = book_to_save(arguments, text)
+        if to.is_folder and not arguments.by_chapter:
+            print(
+                f"ffmpeg isn't installed, so this saves an MP3 for each chapter in {to.path}",
+                file=sys.stderr,
+            )
+        if translated is not None:
+            found = found.translated(translated)
+        synthesizer = Synthesizer(
+            arguments.device, arguments.model_dir, respellings, arguments.voice
+        )
+        audiobook.save_book(
+            synthesizer,
+            found,
+            to,
+            arguments.voice,
+            arguments.language,
+            arguments.speed,
+            arguments.subtitles,
+            progress_reporter(),
+        )
+    except (OSError, RuntimeError, ValueError) as error:
+        parser.error(str(error))
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
+    count = len(found.chapters)
+    print(f"Speech saved to {to.path} ({count} {'chapter' if count == 1 else 'chapters'})")
+    if arguments.subtitles is not None:
+        print(f"Subtitles saved {'beside each' if to.is_folder else f'to {arguments.subtitles}'}")
+
+
 def translate_and_read(
     parser: argparse.ArgumentParser,
     arguments: argparse.Namespace,
@@ -427,6 +498,11 @@ def translate_and_read(
             return
         if arguments.output is not None:
             arguments.language = target
+            if saves_a_book(arguments):
+                save_audiobook(
+                    parser, arguments, text, respellings, lambda t: translator.translate(t, target)
+                )
+                return
             text = translator.translate(text, target)
         else:
             speak(
@@ -486,6 +562,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     text = text_to_speak(parser, arguments)
     if arguments.subtitles is not None and arguments.output is None:
         parser.error("--subtitles requires --output")
+    if arguments.by_chapter and arguments.output is None:
+        parser.error("--by-chapter requires --output")
     if arguments.audio_device and arguments.output is not None:
         parser.error("--audio-device cannot be used with --output")
     respellings = load_lexicon(parser, arguments)
@@ -498,6 +576,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     if arguments.voice in german.VOICES and not german.is_downloaded(arguments.voice):
         announce_voice_download(arguments.voice)
+    if saves_a_book(arguments):
+        save_audiobook(parser, arguments, text, respellings)
+        return
     play_or_save(parser, arguments, text, respellings)
 
 

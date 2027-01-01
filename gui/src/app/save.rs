@@ -8,15 +8,17 @@ use vino_ui::eframe::egui;
 use vino_ui::widgets::{self, Button, MenuItem};
 
 use super::{App, Reply};
-use crate::speech::Event;
+use crate::search::Kind;
+use crate::speech::{Event, Save};
 
 /// What vinospeak saves, by suffix, as the format picker names them.
-pub(super) const FORMATS: [(&str, &str); 5] = [
+pub(super) const FORMATS: [(&str, &str); 6] = [
     ("mp3", "MP3"),
     ("opus", "Opus"),
     ("ogg", "Ogg Vorbis"),
     ("flac", "FLAC"),
     ("wav", "WAV"),
+    ("m4b", "Audiobook"),
 ];
 
 /// The suffix of one of `FORMATS`, from a saved choice.
@@ -66,10 +68,15 @@ fn name_of(path: &Path) -> String {
         .into_owned()
 }
 
-/// Minutes and seconds of speech saved: `1:05`.
+/// How long the saved speech is: `1:05`, or `2:01:05` from an hour on.
 fn length(seconds: f32) -> String {
     let secs = seconds.round() as u64;
-    format!("{}:{:02}", secs / 60, secs % 60)
+    let (hours, minutes, secs) = (secs / 3600, secs / 60 % 60, secs % 60);
+    if hours == 0 {
+        format!("{minutes}:{secs:02}")
+    } else {
+        format!("{hours}:{minutes:02}:{secs:02}")
+    }
 }
 
 impl App {
@@ -188,14 +195,19 @@ impl App {
             return;
         };
         let target = self.translate_to.map(|t| t.language);
-        match worker.save(
-            &preview.text,
-            &spoken,
-            self.speed,
-            target,
-            &output,
-            subtitles.as_deref(),
-        ) {
+        // A session's file is its bundle, not text with chapters.
+        let file = self
+            .selected
+            .as_ref()
+            .filter(|hit| !matches!(hit.kind, Kind::Session { .. }))
+            .map(|hit| hit.path.as_path());
+        let save = Save {
+            text: &preview.text,
+            file,
+            output: &output,
+            subtitles: subtitles.as_deref(),
+        };
+        match worker.save(&save, &spoken, self.speed, target) {
             Ok(id) => {
                 self.save_note = None;
                 self.saving = Some(Saving {
@@ -233,11 +245,19 @@ impl App {
                 saving.done = saving.done.max(*done);
                 return true;
             }
-            Event::Saved { id, seconds } if *id == saving.id => {
+            Event::Saved {
+                id,
+                seconds,
+                folder,
+            } if *id == saving.id => {
                 let beside = if self.save_subtitles { " + .srt" } else { "" };
+                let why = match folder {
+                    Some(_) => ". An MP3 for each chapter, as ffmpeg isn't installed",
+                    None => "",
+                };
                 format!(
-                    "Saved {} ({}){beside}",
-                    saving.output.display(),
+                    "Saved {} ({}){beside}{why}",
+                    folder.as_ref().unwrap_or(&saving.output).display(),
                     length(*seconds)
                 )
             }
@@ -283,8 +303,9 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_length_is_minutes_and_seconds() {
+    fn a_saved_length_has_hours_only_from_an_hour_on() {
         assert_eq!(length(4.6), "0:05");
-        assert_eq!(length(125.0), "2:05");
+        assert_eq!(length(3599.0), "59:59");
+        assert_eq!(length(3600.0), "1:00:00");
     }
 }

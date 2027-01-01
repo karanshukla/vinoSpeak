@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from vino_speak.readable import CODE_SKIPPED, document, markdown, plain, read
+from vino_speak.readable import CODE_SKIPPED, document, markdown, markdown_chapters, plain, read
 
 
 def spoken(text: str) -> str:
@@ -144,3 +144,28 @@ def test_a_skipped_code_block_is_said_as_the_window_expects():
     """gui/src/app/reader.rs sets this paragraph apart, and is tested against the same file."""
     shared = json.loads((Path(__file__).parent / "fixtures/shared_with_window.json").read_text())
     assert shared["code_skipped"] == CODE_SKIPPED
+
+
+def titles(text):
+    title, chapters = markdown_chapters(text)
+    return title, [name for name, _ in chapters]
+
+
+def test_a_chapter_is_the_highest_heading_used_twice():
+    assert titles("# T\n\n## A\n\nx\n\n### a\n\n### b\n\n## B\n\ny") == ("T", ["A", "B"])
+    assert titles("# A\n\nx\n\n# B\n\ny") == (None, [None, "A", "B"])
+    assert titles("T\n===\n\nA\n---\n\nx\n\nB\n---\n\ny") == ("T", ["A", "B"])
+    assert titles("# T\n\n## Only\n\nx") == ("T", ["T"])
+
+
+def test_a_heading_in_code_or_front_matter_starts_no_chapter():
+    text = "---\ntitle: x\n---\n# A\n\n```sh\n# not one\n```\n\n# B\n\ny"
+    assert titles(text)[1] == [None, "A", "B"]
+
+
+def test_a_title_alone_is_read_with_the_first_chapter_and_an_introduction_is_its_own():
+    _, chapters = markdown_chapters("# T\n\n## A\n\nx\n\n## B\n\ny")
+    assert chapters[0][1].startswith("T")
+    _, chapters = markdown_chapters("# T\n\nHello.\n\n## A\n\nx\n\n## B\n\ny")
+    assert [name for name, _ in chapters] == [None, "A", "B"]
+    assert "Hello." in chapters[0][1]
