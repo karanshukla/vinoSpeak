@@ -1,4 +1,4 @@
-//! Settings' German voices, a row each: a voice is a model of its own, and the
+//! Speech's German voices, a row each: a voice is a model of its own, and the
 //! Voice picker offers it once it is downloaded here.
 
 use vino_ui::a11y;
@@ -140,7 +140,7 @@ impl App {
         }
     }
 
-    /// Settings' German voices group.
+    /// Speech's German voices group.
     pub(super) fn german_rows(&mut self, ui: &mut egui::Ui) {
         let downloading = |v: &GermanVoice| v.step == Some(Step::Downloading);
         if self.german.voices.iter().any(downloading) {

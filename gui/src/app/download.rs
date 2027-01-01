@@ -1,4 +1,4 @@
-//! The Download… and Delete… of a model's row in Settings, each confirmed in
+//! The Download… and Delete… of a model's row on its settings page, each confirmed in
 //! place before anything happens.
 
 use std::time::Duration;

@@ -1,7 +1,7 @@
 //! A wide window's sidebar, as the other vinoPilot apps have one: the logo
-//! and name, the audio mode pages (Read, Separate, Vocals, Transcribe), and Settings
-//! and About at its foot. With vino-ui's own title bar its brand is a handle
-//! the window is dragged by.
+//! and name, the audio mode pages (Read, Separate, Vocals, Transcribe), the
+//! settings pages under a rule, and Appearance and About at its foot. With
+//! vino-ui's own title bar its brand is a handle the window is dragged by.
 
 use vino_ui::a11y;
 use vino_ui::eframe::egui::{self, Margin, Stroke};
@@ -43,7 +43,18 @@ impl App {
                 egui::ScrollArea::vertical()
                     .id_salt("sidebar-nav")
                     .auto_shrink([false, true])
-                    .show(ui, |ui| self.mode_nav(ui));
+                    .show(ui, |ui| {
+                        self.mode_nav(ui);
+                        ui.add_space(8.0);
+                        let (_, rule) = ui.allocate_space(egui::vec2(ui.available_width(), 1.0));
+                        ui.painter().hline(
+                            rule.x_range(),
+                            rule.center().y,
+                            Stroke::new(1.0_f32, p.rule),
+                        );
+                        ui.add_space(8.0);
+                        ui.scope(|ui| self.settings_nav(ui));
+                    });
                 widgets::panel_rule(ui, Edge::Left);
             });
     }
@@ -93,12 +104,20 @@ impl App {
         }
     }
 
-    /// Settings, Appearance, then About, as the other vinoPilot apps end their sidebars.
+    fn settings_nav(&mut self, ui: &mut egui::Ui) {
+        a11y::tab_list(ui, "Settings");
+        for (page, icon, title) in settings::PAGES {
+            if widgets::nav_item(ui, icon, title, title, self.page == page, None).clicked() {
+                self.toggle_page(page);
+            }
+        }
+    }
+
+    /// Appearance, then About, as the other vinoPilot apps end their sidebars.
     fn foot_nav(&mut self, ui: &mut egui::Ui) {
         a11y::tab_list(ui, "Pages");
         ui.spacing_mut().item_spacing.y = 2.0;
         let pages = [
-            (Page::Settings, Icon::Settings, settings::TITLE),
             (Page::Appearance, Icon::Palette, settings::APPEARANCE_TITLE),
             (Page::About, Icon::Info, vino_ui::about::TITLE),
         ];

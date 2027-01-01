@@ -50,7 +50,7 @@ pronunciation lexicon is applied to the translated output.
 | `en-us`, `en-gb` | `af_heart`, `bf_emma` |
 
 SmolLM3 does not support Hindi, and German is not a target yet. In the desktop
-window, download the model from **Settings → Translation** to enable the
+window, download the model from **Models → Translation** to enable the
 **Translate** picker in the player bar.
 
 ## SSML
@@ -88,7 +88,7 @@ NGINX = "engine x"
 - Pass `--lexicon FILE` to use a different file.
 
 Kokoro ignores inline IPA phonemes, so use plain-text respellings. The GUI edits
-this same file under **Settings → Pronunciations** and reloads it on save.
+this same file under **Speech → Pronunciations** and reloads it on save.
 
 ## Saving
 
@@ -101,7 +101,7 @@ The output format is inferred from the file extension and written atomically
 once complete. `--subtitles` writes timed `.srt` or `.vtt` cues (synthesizing
 one sentence at a time). In the desktop window, **Save as** exports in the
 background without interrupting playback, using the format and subtitle options
-in **Settings**.
+on the **Audio** page.
 
 ## Voices
 
@@ -115,7 +115,7 @@ vinospeak "Hello." --voice "af_heart(2)+bm_george(1)"
 Each voice ID's leading letter sets its default language (`--language` overrides
 it). Voice blends combine multiple voices by weight using the first voice's
 language (`af_heart+af_bella` mixes equally). In the GUI, configure blends under
-**Settings → Voice**.
+**Speech → Voice**.
 
 ### German
 
@@ -126,7 +126,7 @@ vinospeak --delete-voice dm_martin           # remove it and its compiled copy
 ```
 
 Each German voice is a model of its own (166 MB), downloaded the first time you
-use it. The desktop window downloads and deletes them in **Settings → German
+use it. The desktop window downloads and deletes them in **Speech → German
 voices**, and lists a voice once it is downloaded. German needs one of these two voices, they speak only German, and they
 can't be blended. `--model-dir` applies to Kokoro's other voices only.
 
@@ -162,7 +162,7 @@ curl http://127.0.0.1:8880/v1/audio/speech -H 'Content-Type: application/json' \
 
 To bind off `127.0.0.1`, set `VINOSPEAK_API_KEY` and send
 `Authorization: Bearer <key>` on every request; see [SECURITY.md](../SECURITY.md).
-In the GUI, **Settings → Speech API** runs `vinospeak --http` on port `8880`
+In the GUI, **General → Speech API** runs `vinospeak --http` on port `8880`
 while the window is open.
 
 ## Music

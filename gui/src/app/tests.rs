@@ -312,7 +312,7 @@ fn window_sized(scratch: &Scratch, index: FakeIndex, height: f32) -> Harness<'st
     window_with(scratch, index, egui::vec2(1100.0, height), false)
 }
 
-/// Tall enough that Settings' Model row is on screen, where a click reaches it.
+/// Tall enough that Models' rows are on screen, where a click reaches it.
 fn tall_window(scratch: &Scratch, index: FakeIndex) -> Harness<'static, App> {
     window_sized(scratch, index, 1700.0)
 }
@@ -852,7 +852,7 @@ fn about_shows_the_other_apps_until_a_file_is_picked() {
 
 /// A tall window previewing notes.md, so its worker holds a downloaded
 /// model open, with About showing the model's size.
-fn settings_with_a_model(scratch: &Scratch) -> Harness<'static, App> {
+fn models_page(scratch: &Scratch) -> Harness<'static, App> {
     scratch.model();
     let index = FakeIndex::recent(vec![scratch.file("notes.md", "Some notes.")]);
     let mut h = tall_window(scratch, index);
@@ -860,7 +860,7 @@ fn settings_with_a_model(scratch: &Scratch) -> Harness<'static, App> {
     wait_until(&mut h, "the worker", |_| {
         scratch.read("calls").contains("--serve")
     });
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    h.get_by_role_and_label(Role::Tab, "Models").click();
     wait_for(&mut h, "2 MB on disk");
     h
 }
@@ -875,7 +875,7 @@ fn confirm_delete(h: &mut Harness<'_, App>) {
 #[test]
 fn cancelling_the_confirmation_keeps_the_model() {
     let scratch = Scratch::new();
-    let mut h = settings_with_a_model(&scratch);
+    let mut h = models_page(&scratch);
     h.get_by_role_and_label(Role::Button, "Delete…").click();
     wait_for(&mut h, "Deletes 2 MB");
     h.get_by_role_and_label(Role::Button, "Cancel").click();
@@ -886,7 +886,7 @@ fn cancelling_the_confirmation_keeps_the_model() {
 #[test]
 fn settings_deletes_the_model_after_confirming_in_place() {
     let scratch = Scratch::new();
-    let mut h = settings_with_a_model(&scratch);
+    let mut h = models_page(&scratch);
     confirm_delete(&mut h);
     wait_for(&mut h, "First read downloads ~160 MB.");
     assert!(shows(&h, "Deleted the model and its compiled cache"));
@@ -900,7 +900,7 @@ fn settings_deletes_the_model_after_confirming_in_place() {
 #[test]
 fn after_a_delete_the_next_reading_starts_a_worker_again() {
     let scratch = Scratch::new();
-    let mut h = settings_with_a_model(&scratch);
+    let mut h = models_page(&scratch);
     confirm_delete(&mut h);
     wait_for(&mut h, "First read downloads ~160 MB.");
     h.get_by_role_and_label(Role::Tab, "Read").click();
@@ -919,7 +919,7 @@ fn the_model_cant_be_deleted_while_reading() {
     wait_for(&mut h, "A long read.");
     h.get_by_role_and_label(Role::Button, "Read aloud").click();
     wait_for(&mut h, "Stop");
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    h.get_by_role_and_label(Role::Tab, "Models").click();
     wait_for(&mut h, "Stop playback before deleting.");
     let delete = h.get_by_role_and_label(Role::Button, "Delete…");
     assert!(delete.accesskit_node().is_disabled());
@@ -931,7 +931,7 @@ fn a_delete_vinospeak_refuses_says_why() {
     scratch.model();
     scratch.mode("fail-delete");
     let mut h = tall_window(&scratch, FakeIndex::default());
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    h.get_by_role_and_label(Role::Tab, "Models").click();
     wait_for(&mut h, "2 MB on disk");
     confirm_delete(&mut h);
     wait_for(&mut h, "Couldn't delete model: The model is downloading.");
@@ -1211,7 +1211,7 @@ fn translate_before_its_download_leads_to_the_download() {
     wait_for(&mut h, "Read me.");
     h.get_by_role_and_label(Role::Button, "Translate…").click();
     wait_for(&mut h, "Downloads 1.7 GB. Only loads when you translate.");
-    assert_eq!(h.state().page, super::Page::Settings);
+    assert_eq!(h.state().page, super::Page::Models);
     assert!(
         !scratch
             .read("calls")
@@ -1226,7 +1226,7 @@ fn a_copy_vinowhisper_uses_is_shared_and_not_deleted_from_here() {
     let mut h = translating_window(&scratch);
     let model = scratch.0.join("translation/SmolLM3-3B-int4-cw-ov");
     std::fs::write(model.join(".vinowhisper-verified"), "").unwrap();
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    h.get_by_role_and_label(Role::Tab, "Models").click();
     wait_for(&mut h, "shared with vinoWhisper (delete it there).");
     assert!(h.query_by_label("Delete translation model").is_none());
 }
@@ -1294,7 +1294,9 @@ fn voice_ids(h: &Harness<'_, App>) -> Vec<String> {
 #[test]
 fn a_german_voice_is_offered_once_settings_downloaded_it() {
     let scratch = Scratch::new();
-    let mut h = settings_with_a_model(&scratch);
+    let mut h = models_page(&scratch);
+    h.get_by_role_and_label(Role::Tab, "Speech").click();
+    h.run();
     h.get_by_role_and_label(Role::Button, "Download Martin")
         .click();
     wait_for(&mut h, "Downloads 166 MB.");
@@ -1312,7 +1314,9 @@ fn a_german_voice_is_offered_once_settings_downloaded_it() {
 fn a_german_download_that_fails_says_why_and_offers_it_again() {
     let scratch = Scratch::new();
     scratch.mode("fail-download");
-    let mut h = settings_with_a_model(&scratch);
+    let mut h = models_page(&scratch);
+    h.get_by_role_and_label(Role::Tab, "Speech").click();
+    h.run();
     download_martin(&mut h);
     wait_for(&mut h, "Failed: The Hub can't be reached.");
     assert!(h.query_by_label("Download Martin").is_some());
@@ -1321,7 +1325,9 @@ fn a_german_download_that_fails_says_why_and_offers_it_again() {
 #[test]
 fn deleting_the_german_voice_in_use_goes_back_to_heart() {
     let scratch = Scratch::new();
-    let mut h = settings_with_a_model(&scratch);
+    let mut h = models_page(&scratch);
+    h.get_by_role_and_label(Role::Tab, "Speech").click();
+    h.run();
     download_martin(&mut h);
     wait_for(&mut h, "Male · 4 MB on disk.");
     h.state_mut().voice = voices::voice("dm_martin").unwrap();
@@ -1344,7 +1350,7 @@ fn the_picker_leads_to_the_german_voices_until_both_are_there() {
     h.run();
     h.get_by_label("Get German voices…").click();
     wait_for(&mut h, "German voices");
-    assert_eq!(h.state().page, super::Page::Settings);
+    assert_eq!(h.state().page, super::Page::Speech);
 
     for name in ["victoria", "martin"] {
         let dir = scratch.0.join(format!("cache/kokoro-82m-german-{name}"));
@@ -1397,11 +1403,11 @@ fn switching_to_a_german_voice_clears_the_blend() {
     assert!(loaded.state().blend.is_none());
 }
 
-fn settings(scratch: &Scratch) -> Harness<'static, App> {
+fn models_page_without_translation(scratch: &Scratch) -> Harness<'static, App> {
     let index = FakeIndex::recent(vec![scratch.file("notes.md", "Some notes.")]);
     let mut h = tall_window(scratch, index);
     wait_for(&mut h, "Some notes.");
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    h.get_by_role_and_label(Role::Tab, "Models").click();
     wait_for(&mut h, "Not downloaded. SmolLM3-3B (1.7 GB)");
     h
 }
@@ -1409,7 +1415,7 @@ fn settings(scratch: &Scratch) -> Harness<'static, App> {
 #[test]
 fn settings_downloads_the_translation_model_only_after_confirming() {
     let scratch = Scratch::new();
-    let mut h = settings(&scratch);
+    let mut h = models_page_without_translation(&scratch);
     h.get_by_role_and_label(Role::Button, "Download…").click();
     wait_for(&mut h, "Downloads 1.7 GB. Only loads when you translate.");
     assert!(
@@ -1426,7 +1432,7 @@ fn settings_downloads_the_translation_model_only_after_confirming() {
 #[test]
 fn cancelling_the_download_downloads_nothing() {
     let scratch = Scratch::new();
-    let mut h = settings(&scratch);
+    let mut h = models_page_without_translation(&scratch);
     h.get_by_role_and_label(Role::Button, "Download…").click();
     wait_for(&mut h, "Downloads 1.7 GB");
     h.get_by_role_and_label(Role::Button, "Cancel").click();
@@ -1442,7 +1448,7 @@ fn cancelling_the_download_downloads_nothing() {
 fn a_download_that_fails_says_why_and_offers_it_again() {
     let scratch = Scratch::new();
     scratch.mode("fail-download");
-    let mut h = settings(&scratch);
+    let mut h = models_page_without_translation(&scratch);
     h.get_by_role_and_label(Role::Button, "Download…").click();
     wait_for(&mut h, "Downloads 1.7 GB");
     h.get_by_role_and_label(Role::Button, "Download").click();
@@ -1456,7 +1462,7 @@ fn deleting_the_translation_model_takes_translate_away() {
     let scratch = Scratch::new();
     let mut h = translating_window(&scratch);
     pick_language(&mut h, "Spanish");
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    h.get_by_role_and_label(Role::Tab, "Models").click();
     wait_for(&mut h, "on disk.");
     h.get_by_role_and_label(Role::Button, "Delete translation model")
         .click();
@@ -1804,7 +1810,7 @@ fn a_blend_is_sent_as_one_voice_in_tenths_and_comes_back_next_run() {
     let settings = scratch.0.join("config/vinospeak/gui.json");
     let mut h = notes_window(&scratch, "Read me.");
     h.state_mut().remember(settings.clone());
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    h.get_by_role_and_label(Role::Tab, "Speech").click();
     wait_for(&mut h, "Blend with");
     assert!(
         h.query_by_label("Mix").is_none(),
@@ -1816,7 +1822,7 @@ fn a_blend_is_sent_as_one_voice_in_tenths_and_comes_back_next_run() {
     h.run();
     assert!(h.query_all_by_label("Mix").next().is_some());
     assert!(shows(&h, "Heart 70% · George 30%"));
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    h.get_by_role_and_label(Role::Tab, "Speech").click();
     h.run();
     let voice = h.get_by_label("Voice").accesskit_node().value();
     assert_eq!(
@@ -1922,7 +1928,9 @@ fn a_save_that_fails_says_why_and_the_reading_is_untouched() {
 #[test]
 fn saved_pronunciations_are_written_and_the_worker_reads_them_again() {
     let scratch = Scratch::new();
-    let mut h = settings_with_a_model(&scratch);
+    let mut h = models_page(&scratch);
+    h.get_by_role_and_label(Role::Tab, "Speech").click();
+    h.run();
     wait_for(&mut h, "Pronunciations");
     h.get_by_role_and_label(Role::Button, "Add word").click();
     h.run();
@@ -1954,7 +1962,9 @@ fn a_lexicon_that_cant_be_read_is_not_overwritten() {
         "[words]\nkubectl = 3\n",
     )
     .unwrap();
-    let mut h = settings_with_a_model(&scratch);
+    let mut h = models_page(&scratch);
+    h.get_by_role_and_label(Role::Tab, "Speech").click();
+    h.run();
     wait_for(&mut h, "Couldn't read lexicon.toml");
     assert!(h.query_by_label("Add word").is_none());
     assert_eq!(
@@ -1966,7 +1976,9 @@ fn a_lexicon_that_cant_be_read_is_not_overwritten() {
 #[test]
 fn the_speech_api_runs_while_its_switch_is_on() {
     let scratch = Scratch::new();
-    let mut h = settings_with_a_model(&scratch);
+    let mut h = models_page(&scratch);
+    h.get_by_role_and_label(Role::Tab, "General").click();
+    h.run();
     h.get_by_role_and_label(Role::Switch, "OpenAI speech API")
         .click();
     wait_for(&mut h, "Listening at http://127.0.0.1:8880/v1");
@@ -1982,7 +1994,9 @@ fn the_speech_api_runs_while_its_switch_is_on() {
 fn a_speech_api_that_cant_start_says_why_and_turns_off() {
     let scratch = Scratch::new();
     scratch.mode("fail-http");
-    let mut h = settings_with_a_model(&scratch);
+    let mut h = models_page(&scratch);
+    h.get_by_role_and_label(Role::Tab, "General").click();
+    h.run();
     h.get_by_role_and_label(Role::Switch, "OpenAI speech API")
         .click();
     wait_for(&mut h, "Stopped: [Errno 98] Address already in use");
@@ -1990,7 +2004,7 @@ fn a_speech_api_that_cant_start_says_why_and_turns_off() {
 }
 
 #[test]
-fn what_is_set_once_is_on_settings_above_about() {
+fn what_is_set_once_is_on_its_own_page_in_the_sidebar() {
     let scratch = Scratch::new();
     let mut h = notes_window(&scratch, "Read me.");
     for kept in ["Translate…", "Voice", "Speed", "Save as MP3…"] {
@@ -2000,26 +2014,58 @@ fn what_is_set_once_is_on_settings_above_about() {
         );
     }
     for moved in ["Output", "Blend with", "Mix", "Format"] {
-        assert!(h.query_by_label(moved).is_none(), "{moved} is on Settings");
+        assert!(h.query_by_label(moved).is_none(), "{moved} is set once");
     }
-    let settings = h.get_by_role_and_label(Role::Tab, "Settings").rect();
-    let about = h.get_by_role_and_label(Role::Tab, "About").rect();
+    assert!(h.query_by_role_and_label(Role::Tab, "Settings").is_none());
+
+    let mut above = h.get_by_role_and_label(Role::Tab, "Transcribe").rect();
+    for (page, rows) in [
+        (
+            "Speech",
+            &["Blend with", "German voices", "Pronunciations", "Add word"][..],
+        ),
+        ("Audio", &["Output", "Format", "Subtitles"]),
+        (
+            "Models",
+            &["Device", "Kokoro voice model", "Translation model"],
+        ),
+        ("General", &["OpenAI speech API", "Updates"]),
+    ] {
+        let tab = h.get_by_role_and_label(Role::Tab, page).rect();
+        assert!(above.bottom() <= tab.top(), "{page} is in order");
+        above = tab;
+        h.get_by_role_and_label(Role::Tab, page).click();
+        wait_for(&mut h, rows[0]);
+        for row in rows {
+            assert!(
+                h.query_all_by_label(row).next().is_some(),
+                "{row} on {page}"
+            );
+        }
+        assert!(h.query_by_label("Read aloud").is_none());
+    }
+    let appearance = h.get_by_role_and_label(Role::Tab, "Appearance").rect();
     assert!(
-        settings.bottom() <= about.top(),
-        "Settings sits above About"
+        above.bottom() <= appearance.top(),
+        "General is above the foot"
     );
 
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
-    wait_for(&mut h, "Pronunciations");
-    for moved in ["Output", "Blend with", "Format", "Subtitles"] {
-        assert!(
-            h.query_all_by_label(moved).next().is_some(),
-            "{moved} on Settings"
-        );
-    }
-    assert!(h.query_by_label("Read aloud").is_none());
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    h.get_by_role_and_label(Role::Tab, "General").click();
     wait_for(&mut h, "Read aloud");
+}
+
+#[test]
+fn narrow_every_page_has_a_tab_inside_the_window() {
+    let scratch = Scratch::new();
+    let size = egui::vec2(340.0, 700.0);
+    let mut h = window_with(&scratch, FakeIndex::default(), size, false);
+    for (page, _, title) in super::settings::PAGES {
+        let tab = h.get_by_role_and_label(Role::Tab, title);
+        assert!(tab.rect().right() <= size.x, "{title}");
+        tab.click();
+        h.run();
+        assert_eq!(h.state().page, page);
+    }
 }
 
 #[test]
@@ -2245,7 +2291,7 @@ fn settings_clears_cached_music_models() {
     std::fs::write(music_dir.join("model.bin"), vec![0; 2_000_000]).unwrap();
 
     let mut h = tall_window(&scratch, FakeIndex::default());
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    h.get_by_role_and_label(Role::Tab, "Models").click();
     wait_for(&mut h, "Music models");
     h.run();
 
@@ -2298,7 +2344,7 @@ fn device_setting_is_saved_and_passed_to_vinospeak() {
 
     let mut h = tall_window(&scratch, FakeIndex::default());
     h.state_mut().remember(path.clone());
-    h.get_by_role_and_label(Role::Tab, "Settings").click();
+    h.get_by_role_and_label(Role::Tab, "Models").click();
     wait_for(&mut h, "Device");
     h.run();
 

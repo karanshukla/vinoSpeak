@@ -6,10 +6,10 @@ use vino_ui::eframe::egui;
 use super::{App, Reply};
 use crate::{model_cache, voices};
 
-/// The model on Settings' Model row.
+/// The model on Models' Kokoro row.
 #[derive(Default)]
 pub(super) struct Model {
-    /// Bytes on disk, the model and its compiled copy; None until Settings shows.
+    /// Bytes on disk, the model and its compiled copy; None until Models shows.
     pub(super) bytes: Option<u64>,
     pub(super) confirm: bool,
     /// German voices are on disk, and go with it.

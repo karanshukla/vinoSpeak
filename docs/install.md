@@ -15,7 +15,7 @@ or `--no-gui` adds or removes the window. The script
 verifies release wheels against `SHA256SUMS` and installs with a managed Python
 via [uv](https://docs.astral.sh/uv/).
 
-- Update: `vinospeak-upgrade` (or **Check for updates** on the GUI's About page). Settings can also remind you once a day, or install updates by itself; both are off by default
+- Update: `vinospeak-upgrade` (or **Check for updates** on the GUI's About page). The General page can also remind you once a day, or install updates by itself; both are off by default
 - Uninstall (including the model, keeping `uv`): `vinospeak-upgrade --uninstall`
 
 ## With uv
