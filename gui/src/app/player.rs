@@ -301,7 +301,7 @@ impl App {
             ui.spacing_mut().item_spacing.y = 0.0;
             let lines = if left_off.is_some() { 2.0 } else { 1.0 };
             let line = ui.text_style_height(&egui::TextStyle::Body);
-            ui.add_space((BUTTON_DIAMETER - lines * line).max(0.0) / 2.0);
+            ui.add_space((TRANSPORT_HEIGHT - lines * line).max(0.0) / 2.0);
             let shown = ui.label(RichText::new(name).family(theme::semibold()));
             a11y::decorative(ui, shown.id);
             if let Some(at) = left_off {
