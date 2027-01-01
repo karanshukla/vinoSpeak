@@ -110,6 +110,9 @@ class _Encoder:
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=self._errors,
+            # Ctrl-C is for vinospeak to act on, and then stop ffmpeg (pinned by
+            # `test_audiobook.py::test_ctrl_c_in_the_terminal_does_not_reach_ffmpeg`).
+            start_new_session=True,
         )
 
     def __enter__(self) -> _Encoder:
