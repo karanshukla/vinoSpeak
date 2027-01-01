@@ -55,9 +55,10 @@ impl App {
         }
     }
 
-    /// Read the previewed text; the worker stops whatever it was reading first.
+    /// Read the previewed text from where it was left off, or else its start;
+    /// the worker stops whatever it was reading first.
     pub(super) fn read_aloud(&mut self, ctx: &egui::Context) {
-        self.read_from(ctx, 0.0);
+        self.read_from(ctx, self.left_off.unwrap_or(0.0));
     }
 
     /// Read the previewed text again from the sentence `at` (0 to 1) into it,
@@ -68,6 +69,7 @@ impl App {
             self.status = "Deleting model — try again shortly.".to_owned();
             return;
         }
+        self.note_position();
         self.start_worker(ctx);
         let volume = self.heard_volume();
         let chosen = self.chosen();
@@ -103,6 +105,11 @@ impl App {
                 self.reading = Some(Reading {
                     id,
                     file: hit.path.clone(),
+                    part: self.part,
+                    preview: preview.clone(),
+                    sentence: None,
+                    place: None,
+                    noted: Instant::now(),
                     started: Instant::now(),
                     stop_sent: None,
                     translated_into: target,
@@ -169,6 +176,9 @@ impl App {
             Some(at) => reading.started += at.elapsed(),
             None => reading.paused_at = Some(Instant::now()),
         }
+        if paused {
+            self.note_position();
+        }
     }
 
     /// A reading whose voice, blend, speed, output or Translate was changed
@@ -193,7 +203,7 @@ impl App {
         {
             return;
         }
-        let (at, paused) = (reading.done, reading.paused_at.is_some());
+        let (at, paused) = (reading.at(), reading.paused_at.is_some());
         self.read_from(ctx, at);
         if paused {
             self.toggle_pause();
@@ -205,6 +215,9 @@ impl App {
         if at < 1.0 {
             self.read_from(ctx, at);
         } else {
+            if let Some(reading) = &mut self.reading {
+                reading.done = 1.0;
+            }
             self.stop_reading();
         }
     }
@@ -228,13 +241,34 @@ impl App {
                 continue;
             }
             if let Some(ended) = self.take_event(event, current) {
+                self.note_the_end(&ended);
                 let file = self.reading.take().as_ref().map(file_name);
                 self.status = ended_status(file, ended);
             }
         }
         self.drop_a_worker_that_ignores_stop();
+        self.note_position_now_and_then();
         if self.reading.is_some() || self.saving.is_some() {
             ctx.request_repaint_after(Duration::from_millis(250));
+        }
+    }
+
+    /// A reading that got to its end, rather than being stopped or failing,
+    /// is done with.
+    fn note_the_end(&mut self, ended: &Ended) {
+        if let Some(reading) = &mut self.reading
+            && *ended == Ended::Finished
+            && reading.stop_sent.is_none()
+        {
+            reading.done = 1.0;
+        }
+        self.note_position();
+    }
+
+    pub(super) fn on_sentence(&mut self, id: u64, sentence: speech::Sentence) {
+        if let Some(reading) = self.reading.as_mut().filter(|r| r.id == id) {
+            reading.sentence = Some(sentence);
+            reading.place = reading.preview.place(sentence);
         }
     }
 
@@ -272,6 +306,10 @@ impl App {
                 self.on_progress(id, done);
                 None
             }
+            Event::Sentence { id, sentence } => {
+                self.on_sentence(id, sentence);
+                None
+            }
             Event::Translated { id, piece } => {
                 if let Some(translated) = self.translated.as_mut().filter(|t| t.id == id) {
                     translated.pieces.push(piece);
@@ -305,6 +343,7 @@ impl App {
             .is_some_and(|sent| sent.elapsed() > speech::STOP_GRACE)
         {
             self.status = format!("Finished {}", file_name(reading));
+            self.note_position();
             self.reading = None;
             self.worker = None;
         }

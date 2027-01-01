@@ -10,6 +10,7 @@ mod mpris;
 mod music;
 mod open;
 mod outputs;
+mod positions;
 mod search;
 mod sessions;
 mod settings;

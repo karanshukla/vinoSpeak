@@ -210,6 +210,26 @@ impl App {
         widgets::group_label(ui, "Playback");
         widgets::group(ui, |ui| {
             Row::new("Output").show(ui, |ui, _| self.output_picker(ui));
+            self.positions_row(ui);
+        });
+    }
+
+    /// How many files have a place to go back to, and a way to forget them.
+    fn positions_row(&mut self, ui: &mut egui::Ui) {
+        let help = match self.positions.len() {
+            0 => "Stop partway through a file to continue there later.".to_owned(),
+            1 => "Your place in 1 file, kept on this computer.".to_owned(),
+            n => format!("Your place in {n} files, kept on this computer."),
+        };
+        Row::new("Reading positions").help(&help).show(ui, |ui, _| {
+            let any = self.positions.len() > 0;
+            let clear = ui.add_enabled(any, Button::tonal("Clear").small());
+            if clear.clicked() {
+                if let Err(e) = self.positions.clear() {
+                    self.status = format!("Couldn't clear reading positions: {e}");
+                }
+                self.find_left_off();
+            }
         });
     }
 

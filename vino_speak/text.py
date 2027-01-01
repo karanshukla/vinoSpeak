@@ -83,6 +83,21 @@ def _sentences(text: str) -> list[str]:
     return [text[start:end] for start, end in zip(starts, ends, strict=True)]
 
 
+def sentence_spans(text: str) -> list[tuple[int, int]]:
+    """Where each sentence starts and ends in the text, the whitespace around
+    it left out (pinned by
+    `test_text.py::test_the_spans_hold_each_sentence_without_the_space_around_it`)."""
+    breaks = _breaks(text)
+    starts = [0, *(m.end() for m in breaks)]
+    ends = [*(m.start() for m in breaks), len(text)]
+    spans = []
+    for start, end in zip(starts, ends, strict=True):
+        said = text[start:end]
+        if said.strip():
+            spans.append((start + len(said) - len(said.lstrip()), start + len(said.rstrip())))
+    return spans
+
+
 def sentence_start(text: str, at: int) -> int:
     """Where the sentence holding character `at` starts (pinned by
     `test_text.py::test_a_sentence_starts_after_the_break_before_it`)."""

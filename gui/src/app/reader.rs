@@ -1,6 +1,9 @@
 //! The chosen file on the right: its name and path, the player, a session's
 //! Summary / Transcript toggle, and the text as vinospeak will say it.
 
+use std::ops::Range;
+use std::sync::Arc;
+
 use vino_ui::a11y;
 use vino_ui::eframe::egui::{self, Margin, RichText, Stroke};
 use vino_ui::theme;
@@ -8,7 +11,7 @@ use vino_ui::widgets::{self, Tone};
 
 use super::App;
 use crate::search::{Hit, Kind};
-use crate::speech::{self, Part, Translated};
+use crate::speech::{self, Part, Place, Preview, Translated};
 use crate::translation;
 
 /// The reading column's widest: about 80 characters of body text.
@@ -29,24 +32,67 @@ fn kind_tag(ui: &mut egui::Ui, kind: Kind) {
     widgets::tag(ui, Tone::Neutral, label);
 }
 
-/// One paragraph of the preview; the stand-in for a code block is set apart.
-fn paragraph(ui: &mut egui::Ui, text: &str) -> egui::Response {
+/// A paragraph as drawn, to find a part of it on the screen.
+struct Drawn {
+    response: egui::Response,
+    galley: Arc<egui::Galley>,
+}
+
+impl Drawn {
+    /// The lines that hold these bytes of its text, across its whole width.
+    fn lines(&self, bytes: &Range<usize>) -> egui::Rect {
+        let y = |byte: usize| {
+            let before = self.galley.text().get(..byte).unwrap_or_default();
+            let cursor = egui::text::CCursor::new(before.chars().count());
+            self.galley.pos_from_cursor(cursor).y_range()
+        };
+        let top = self.response.rect.top();
+        egui::Rect::from_x_y_ranges(
+            self.response.rect.x_range(),
+            top + y(bytes.start).min..=top + y(bytes.end).max,
+        )
+    }
+}
+
+/// One paragraph of the preview, the sentence being spoken tinted; the
+/// stand-in for a code block is set apart.
+fn paragraph(ui: &mut egui::Ui, text: &str, spoken: Option<&Range<usize>>) -> Drawn {
     let p = theme::palette(ui.ctx());
     let stand_in = text == CODE_SKIPPED;
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = ui.available_width();
-    job.append(
-        text,
-        0.0,
-        egui::TextFormat {
-            font_id: egui::FontId::proportional(15.0),
-            color: if stand_in { p.muted } else { p.text },
-            italics: stand_in,
-            line_height: Some(25.0),
-            ..Default::default()
-        },
-    );
-    ui.add(egui::Label::new(job).wrap())
+    let plain = egui::TextFormat {
+        font_id: egui::FontId::proportional(15.0),
+        color: if stand_in { p.muted } else { p.text },
+        italics: stand_in,
+        line_height: Some(25.0),
+        ..Default::default()
+    };
+    let tinted = egui::TextFormat {
+        background: p.tint,
+        ..plain.clone()
+    };
+    let spoken = spoken.cloned().unwrap_or(0..0);
+    for (part, format) in [
+        (0..spoken.start, plain.clone()),
+        (spoken.clone(), tinted),
+        (spoken.end..text.len(), plain),
+    ] {
+        if let Some(part) = text.get(part).filter(|part| !part.is_empty()) {
+            job.append(part, 0.0, format);
+        }
+    }
+    let galley = ui.painter().layout_job(job);
+    Drawn {
+        response: ui.add(egui::Label::new(galley.clone())),
+        galley,
+    }
+}
+
+/// Said to a screen reader as the text being spoken.
+fn mark_spoken(ui: &egui::Ui, shown: &egui::Response) {
+    ui.ctx()
+        .accesskit_node_builder(shown.id, |node| node.set_selected(true));
 }
 
 /// A translated piece's paragraphs, tinted while it is the one being spoken
@@ -66,10 +112,9 @@ fn piece(ui: &mut egui::Ui, text: &str, spoken: bool) {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 12.0;
             for text in speech::paragraphs(text) {
-                let shown = paragraph(ui, &text);
+                let shown = paragraph(ui, &text, None);
                 if spoken {
-                    ui.ctx()
-                        .accesskit_node_builder(shown.id, |node| node.set_selected(true));
+                    mark_spoken(ui, &shown.response);
                 }
             }
         });
@@ -238,7 +283,47 @@ impl App {
         });
     }
 
-    fn text(&self, ui: &mut egui::Ui, hit: &Hit) {
+    /// Where the sentence being spoken is in the text shown, if it is this text's.
+    fn spoken_place(&self, hit: &Hit) -> Option<Place> {
+        let reading = self.reading.as_ref().filter(|r| r.heard)?;
+        let Some(Ok(shown)) = &self.preview else {
+            return None;
+        };
+        let this_text = reading.file == hit.path
+            && reading.part == self.part
+            && (Arc::ptr_eq(&reading.preview, shown) || reading.preview.text == shown.text);
+        reading.place.clone().filter(|_| this_text)
+    }
+
+    /// The text, the sentence being spoken marked. The text scrolls along
+    /// with it until it is scrolled out of sight, and again once it is back
+    /// (pinned by `app::tests::the_text_follows_the_reading_until_scrolled_away`).
+    fn spoken_text(&self, ui: &mut egui::Ui, preview: &Preview, place: Option<&Place>) {
+        let moved = self.marked.as_ref() != place;
+        let mut was_in_sight = self.marked.is_none();
+        let mut now = None;
+        for (n, text) in preview.paragraphs.iter().enumerate() {
+            let here =
+                |place: Option<&Place>| place.filter(|p| p.paragraph == n).map(|p| p.bytes.clone());
+            let spoken = here(place);
+            let shown = paragraph(ui, text, spoken.as_ref());
+            if let Some(before) = here(self.marked.as_ref()) {
+                was_in_sight = ui.clip_rect().intersects(shown.lines(&before));
+            }
+            if let Some(spoken) = spoken {
+                mark_spoken(ui, &shown.response);
+                now = Some(shown.lines(&spoken));
+            }
+        }
+        if let Some(now) = now.filter(|_| moved && was_in_sight)
+            && !ui.clip_rect().contains_rect(now)
+        {
+            ui.scroll_to_rect(now, Some(egui::Align::Center));
+        }
+    }
+
+    fn text(&mut self, ui: &mut egui::Ui, hit: &Hit) {
+        let place = self.spoken_place(hit);
         match (&hit.kind, &self.preview) {
             (Kind::Image, _) => {
                 widgets::muted(ui, "No readable text in images.");
@@ -255,12 +340,11 @@ impl App {
             (_, Some(Ok(preview))) => {
                 widgets::page_scroll(ui, "the text", MEASURE, |ui| {
                     ui.spacing_mut().item_spacing.y = 12.0;
-                    for text in &preview.paragraphs {
-                        paragraph(ui, text);
-                    }
+                    self.spoken_text(ui, preview, place.as_ref());
                 });
             }
         }
+        self.marked = place;
     }
 
     /// Back to Files plus the chosen file's title, in a horizontal `ui`: up in
