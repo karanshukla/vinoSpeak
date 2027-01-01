@@ -157,6 +157,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Delete a downloaded German voice and its compiled copy.",
     )
     parser.add_argument(
+        "--install-music",
+        action="store_true",
+        help="Install the packages the music subcommands need into vinospeak's own environment.",
+    )
+    parser.add_argument(
+        "--music-status",
+        action="store_true",
+        help="Print whether those packages are installed.",
+    )
+    parser.add_argument(
         "--list-voices", action="store_true", help="List available voices and their languages."
     )
     parser.add_argument(
@@ -272,6 +282,26 @@ def german_voice(parser: argparse.ArgumentParser, arguments: argparse.Namespace)
     except (OSError, RuntimeError) as error:
         parser.error(str(error))
     print(f"Downloaded {voice}.")
+
+
+def music_packages(parser: argparse.ArgumentParser, arguments: argparse.Namespace) -> None:
+    """--install-music or --music-status, alone."""
+    from .music import install
+
+    if arguments.text is not None or arguments.file is not None:
+        parser.error("--install-music and --music-status take no text")
+    if arguments.music_status:
+        print("installed" if install.installed() else "not installed")
+        return
+    if install.installed():
+        print("The music packages are already installed.")
+        return
+    print("Installing the music packages…", file=sys.stderr)
+    try:
+        install.install()
+    except (OSError, RuntimeError) as error:
+        parser.error(str(error))
+    print("Installed the music packages.")
 
 
 def list_voices() -> None:
@@ -574,6 +604,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     if arguments.download_translation_model or arguments.delete_translation_model:
         translation_model(parser, arguments)
+        return
+    if arguments.install_music or arguments.music_status:
+        music_packages(parser, arguments)
         return
     if arguments.download_voice or arguments.delete_voice:
         german_voice(parser, arguments)

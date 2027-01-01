@@ -194,8 +194,17 @@ while the window is open.
 
 ## Music
 
-Install `vinospeak[music]` (`uv tool install 'vinospeak[music]'`)
-for six subcommands (no PyTorch or TensorFlow required):
+The six music subcommands need extra packages (about 350 MB on disk, no PyTorch
+or TensorFlow). Install them with **Install** on the window's Separate, Vocals or
+Transcribe page, or with:
+
+```bash
+vinospeak --install-music
+```
+
+`vinospeak-upgrade` keeps them. If you installed with `uv tool install`, use
+`uv tool install 'vinospeak[music]'` instead, so that `uv tool upgrade` keeps them too.
+
 
 ```bash
 vinospeak separate song.mp3              # drums, bass, other, vocals into song_stems/

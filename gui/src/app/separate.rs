@@ -81,11 +81,11 @@ impl Kind {
         }
     }
 
-    fn needs(self) -> &'static str {
+    fn before_run(self) -> &'static str {
         match self {
-            Kind::Stems => "Requires vinospeak[music].",
+            Kind::Stems => "Saves the stems in a folder beside the audio file.",
             Kind::Vocals => {
-                "Requires vinospeak[music]. The first run downloads a 913 MB model and \
+                "The first run downloads a 913 MB model and \
                  compiles it, which takes several minutes."
             }
         }
@@ -242,6 +242,7 @@ impl App {
                 a11y::heading(&title, kind.title(), 2);
             }
 
+            self.music_packages_banner(ui);
             if let Some(err) = self.separate.error.clone() {
                 widgets::banner(ui, Tone::Error, &err, |_| {});
                 ui.add_space(10.0);
@@ -321,7 +322,7 @@ impl App {
                 } else if let Some(status) = &self.separate.status {
                     status.clone()
                 } else {
-                    kind.needs().to_owned()
+                    kind.before_run().to_owned()
                 };
                 Row::new("Run").help(&run_help).show(ui, |ui, _| {
                     if self.separate.running {
@@ -339,7 +340,8 @@ impl App {
                             }
                         });
                     } else {
-                        let ready = self.separate.file.is_some();
+                        let ready =
+                            self.separate.file.is_some() && !self.music_packages.block_runs();
                         let run_btn = if self.separate.result.is_some() {
                             Button::tonal(kind.run_label())
                         } else {

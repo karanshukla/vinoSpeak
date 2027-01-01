@@ -70,6 +70,14 @@ fetch() {
         || die "$1 doesn't match the release's SHA256SUMS. Nothing more was installed."
 }
 
+# Whether the install being replaced has what `vinospeak --install-music` added: uv
+# rebuilds the environment, so the new one must ask for it again.
+has_music_packages() {
+    local tools
+    tools="$(uv tool dir 2>/dev/null)" || return 1
+    compgen -G "$tools/vinospeak/lib/python*/site-packages/librosa" >/dev/null
+}
+
 # Not read from the header above: piped into bash, $0 is the shell.
 usage() {
     cat <<'EOF'
@@ -177,8 +185,12 @@ main() {
     export PATH="$BIN:$PATH"
 
     say "Installing ${wheel%-py3-none-any.whl}"
+    local package="$WORK/$wheel"
+    if has_music_packages; then
+        package="vinospeak[music] @ file://$WORK/$wheel"
+    fi
     # uv's own Python, by the env var an older uv also reads (docs/install.md).
-    UV_PYTHON_PREFERENCE=only-managed uv tool install --force --python "$PYTHON" "$WORK/$wheel"
+    UV_PYTHON_PREFERENCE=only-managed uv tool install --force --python "$PYTHON" "$package"
 
     if [ "$gui" = 1 ]; then
         say "Installing the window"

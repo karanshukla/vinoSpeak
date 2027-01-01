@@ -222,6 +222,7 @@ impl App {
                 a11y::heading(&title, TITLE, 2);
             }
 
+            self.music_packages_banner(ui);
             if let Some(err) = self.transcribe.error.clone() {
                 widgets::banner(ui, Tone::Error, &err, |_| {});
                 ui.add_space(10.0);
@@ -365,7 +366,7 @@ impl App {
                 } else if let Some(status) = &self.transcribe.status {
                     status.clone()
                 } else {
-                    "Requires vinospeak[music].".to_owned()
+                    "Finds the notes in the region.".to_owned()
                 };
                 Row::new("Run").help(&run_help).show(ui, |ui, _| {
                     if self.transcribe.running {
@@ -383,7 +384,8 @@ impl App {
                             }
                         });
                     } else {
-                        let ready = self.transcribe.file.is_some();
+                        let ready =
+                            self.transcribe.file.is_some() && !self.music_packages.block_runs();
                         if ui
                             .add_enabled(ready, Button::primary("Transcribe"))
                             .clicked()

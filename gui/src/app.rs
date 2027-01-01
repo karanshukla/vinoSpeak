@@ -14,6 +14,7 @@
 //! - `model`: the downloaded model's size, voices and deletion
 //! - `german`: the German voices' downloads; `download`: a model row's buttons
 //! - `translation`: the translation model's download, and the Translate picker
+//! - `music_packages`: installing what Separate, Vocals and Transcribe need
 //! - `sidebar`, `header`, `results`, `reader`, `player`, `volume`: what is drawn
 //! - `settings`, `about`: the settings, Appearance and About pages
 //! - `save`: saving the speech to an audio file
@@ -35,6 +36,7 @@ mod header;
 mod lexicon;
 mod media;
 mod model;
+mod music_packages;
 mod player;
 mod position;
 mod reader;
@@ -93,6 +95,8 @@ enum Reply {
     Translation(anyhow::Result<String>),
     /// What `vinospeak --download-voice` or `--delete-voice` said of this voice.
     German(String, anyhow::Result<String>),
+    /// Whether the music packages are there, or how installing them went.
+    MusicPackages(music_packages::MusicPackages),
     /// Where the desktop's save dialog said to save the speech.
     SaveTo(anyhow::Result<Option<PathBuf>>),
     /// Progress and completion of `vinospeak separate`.
@@ -252,6 +256,7 @@ pub struct App {
     other_separate: separate::SeparateState,
     /// Note transcription page state (`vinospeak notes` / `pitch`).
     transcribe: transcribe::TranscribeState,
+    music_packages: music_packages::MusicPackages,
     /// Last directory an audio file was opened or dropped from.
     last_audio_dir: Option<PathBuf>,
 }
@@ -385,6 +390,7 @@ impl App {
             separate: separate::SeparateState::new(separate::Kind::Stems),
             other_separate: separate::SeparateState::new(separate::Kind::Vocals),
             transcribe: transcribe::TranscribeState::default(),
+            music_packages: music_packages::MusicPackages::default(),
             last_audio_dir: None,
         }
     }
@@ -428,6 +434,7 @@ impl App {
                 Reply::Deleted(said) => self.on_deleted(said),
                 Reply::German(id, said) => self.on_german(&id, said),
                 Reply::Translation(said) => self.on_translation(said),
+                Reply::MusicPackages(now) => self.music_packages = now,
                 Reply::SaveTo(chosen) => self.on_save_to(ctx, chosen),
                 Reply::SeparateProgress(kind, generation, done, total) => self
                     .with_separate(kind, |app| {

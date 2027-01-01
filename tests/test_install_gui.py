@@ -18,7 +18,11 @@ WINDOW = (
 )
 
 # Leaves the command a real `uv tool install` would.
-UV = 'mkdir -p "$HOME/.local/bin" && touch "$HOME/.local/bin/vinospeak"'
+UV = """
+if [ "$1 $2" = "tool dir" ]; then echo "$HOME/tools"; exit; fi
+echo "$*" >> "$HOME/uv-calls"
+mkdir -p "$HOME/.local/bin" && touch "$HOME/.local/bin/vinospeak"
+"""
 
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 
@@ -92,3 +96,11 @@ def test_an_upgrade_keeps_the_window_or_its_absence(install):
 def test_no_gui_removes_the_window(install):
     install("--gui")
     assert not has_window(install("--no-gui"))
+
+
+def test_an_upgrade_keeps_the_music_packages_or_their_absence(install):
+    home = install()
+    assert "vinospeak[music]" not in (home / "uv-calls").read_text()
+    (home / "tools/vinospeak/lib/python3.14/site-packages/librosa").mkdir(parents=True)
+    install()
+    assert "vinospeak[music] @ file://" in (home / "uv-calls").read_text()
