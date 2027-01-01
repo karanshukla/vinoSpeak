@@ -2,6 +2,7 @@ import io
 import json
 from pathlib import Path
 
+import epubs
 import pytest
 
 from vino_speak import cli, doctor, model, tts
@@ -534,3 +535,83 @@ def test_the_word_doctor_on_stdin_is_spoken(monkeypatch):
     monkeypatch.setattr("sys.stdin", io.StringIO("doctor"))
     cli.main(["--file", "-"])
     assert spoken == ["doctor"]
+
+
+@pytest.fixture
+def books(monkeypatch, tmp_path):
+    """Every book save_book is asked for, with no ffmpeg installed."""
+    saved = []
+    monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
+    monkeypatch.setattr(cli, "Synthesizer", lambda *args: None)
+    monkeypatch.setattr(
+        cli.audiobook,
+        "save_book",
+        lambda synthesizer, book, to, *args: saved.append((book, to, args)),
+    )
+    return saved
+
+
+def epub_file(tmp_path):
+    pages = {"a.xhtml": "<h1>One</h1><p>First.</p>", "b.xhtml": "<h1>Two</h1><p>Second.</p>"}
+    return epubs.write(tmp_path / "book.epub", pages)
+
+
+def test_an_epub_is_printed_and_takes_no_kind(tmp_path, capsys):
+    path = str(epub_file(tmp_path))
+    cli.main(["--file", path, "--print-text"])
+    assert "First." in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        cli.main(["--file", path, "--kind", "markdown"])
+    assert "--kind does not apply to an EPUB" in capsys.readouterr().err
+
+
+def test_an_m4b_without_ffmpeg_says_it_saves_a_folder(books, tmp_path, capsys):
+    cli.main(["--file", str(epub_file(tmp_path)), "--output", str(tmp_path / "out.m4b")])
+    ((book, to, _),) = books
+    assert [chapter.title for chapter in book.chapters] == ["One", "Two"]
+    assert to.path == tmp_path / "out"
+    said = capsys.readouterr()
+    assert "ffmpeg isn't installed" in said.err
+    assert f"Speech saved to {tmp_path / 'out'} (2 chapters)" in said.out
+
+
+def test_by_chapter_saves_a_folder_in_the_format_asked_for(books, tmp_path, capsys):
+    output = str(tmp_path / "out.opus")
+    subtitles = ["--subtitles", str(tmp_path / "x.srt")]
+    cli.main(["--file", str(epub_file(tmp_path)), "--by-chapter", "--output", output, *subtitles])
+    assert books[0][1].suffix == ".opus"
+    said = capsys.readouterr()
+    assert "ffmpeg" not in said.err and "Subtitles saved beside each" in said.out
+
+
+def test_by_chapter_needs_an_output(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["Hello", "--by-chapter"])
+    assert "--by-chapter requires --output" in capsys.readouterr().err
+
+
+def test_text_with_no_chapters_is_a_book_of_one(books, tmp_path):
+    cli.main(["Hello.", "--output", str(tmp_path / "hello.m4b")])
+    notes = tmp_path / "notes.txt"
+    notes.write_text("Some notes.")
+    cli.main(["--file", str(notes), "--output", str(tmp_path / "b.m4b")])
+    assert [(b.title, len(b.chapters)) for b, _, _ in books] == [("hello", 1), ("notes", 1)]
+
+
+def test_a_translated_audiobook_keeps_its_chapters(translation, books, tmp_path):
+    output = str(tmp_path / "out.m4b")
+    cli.main(["--file", str(epub_file(tmp_path)), "--translate", "it", "--output", output])
+    ((book, _, (voice, language, *_)),) = books
+    assert [c.title for c in book.chapters] == ["One", "Two"]
+    assert all(c.text.startswith("[it] ") for c in book.chapters)
+    assert (voice, language) == ("if_sara", "it")
+
+
+def test_a_folder_in_the_way_is_refused_before_the_model_loads(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
+    monkeypatch.setattr(cli, "Synthesizer", lambda *args: pytest.fail("loaded the model"))
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "mine").touch()
+    with pytest.raises(SystemExit):
+        cli.main(["Hello.", "--output", str(tmp_path / "out.m4b")])
+    assert "already exists" in capsys.readouterr().err

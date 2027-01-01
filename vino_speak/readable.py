@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import re
 import sys
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -16,7 +18,7 @@ CODE_SKIPPED = "Code skipped."
 # A line ending otherwise gets a full stop, so Kokoro pauses and chunks() can
 # split after it (pinned by
 # `test_readable.py::test_a_document_line_without_punctuation_ends_a_sentence`).
-SENTENCE_END = re.compile(r"[.!?…:;]\Z")
+SENTENCE_END = re.compile(r"[.!?…:;,][\"'”’»)\]]*\Z")
 
 FRONT_MATTER = re.compile(r"\A---\n.*?\n(?:---|\.\.\.)\n", re.S)
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
@@ -155,11 +157,22 @@ def _lines(text: str) -> list[str]:
 def markdown(text: str) -> str:
     """Markdown as the prose it renders to, block by block, with each heading,
     list item and table row its own sentence."""
+    return _prose(_without_blocks(text))
+
+
+def _without_blocks(text: str) -> str:
+    """Markdown less what isn't read: front matter, comments and code."""
     text = FRONT_MATTER.sub("", text.replace("\r\n", "\n"))
     text = HTML_COMMENT.sub("", text)
-    text = FENCE.sub(f"\n{CODE_SKIPPED}\n", text)
+    return FENCE.sub(f"\n{CODE_SKIPPED}\n", text)
+
+
+def _prose(text: str) -> str:
     text = REFERENCE.sub("", text)
-    text = "\n".join(_lines(text))
+    return _inline("\n".join(_lines(text)))
+
+
+def _inline(text: str) -> str:
     text = _hold_escapes(text)
     text = IMAGE.sub("", text)
     text = LINK.sub(r"\1", text)
@@ -173,6 +186,57 @@ def markdown(text: str) -> str:
     text = EMPHASIS.sub(_inner, text)
     text = STRIKE.sub(r"\1", text)
     return _release_escapes(text)
+
+
+@dataclass(frozen=True)
+class _Heading:
+    line: int
+    level: int
+    title: str
+
+
+def _headings(lines: list[str]) -> list[_Heading]:
+    found = []
+    for n, line in enumerate(lines):
+        above = lines[n - 1].strip() if n else ""
+        if heading := HEADING.match(line):
+            hashes = line.split(maxsplit=1)[0]
+            found.append(_Heading(n, len(hashes), _inline(heading.group(1)).strip()))
+        elif UNDERLINE.match(line) and above and not LIST_ITEM.match(above):
+            level = 1 if line.strip().startswith("=") else 2
+            found.append(_Heading(n - 1, level, _inline(above).strip()))
+    return found
+
+
+def markdown_chapters(text: str) -> tuple[str | None, list[tuple[str | None, str]]]:
+    """A Markdown file's title, and its chapters as titles and prose. A
+    chapter starts at each heading of the highest level used more than once
+    (pinned by `test_readable.py::test_a_chapter_is_the_highest_heading_used_twice`);
+    a level-1 heading used once is the file's title."""
+    lines = _without_blocks(text).split("\n")
+    headings = _headings(lines)
+    used = Counter(h.level for h in headings)
+    title = next((h.title for h in headings if h.level == 1 and used[1] == 1), None)
+    level = min((level for level, times in used.items() if times > 1), default=None)
+    starts = [h for h in headings if h.level == level]
+    if not starts:
+        return title, [(title, _prose("\n".join(lines)))]
+    ends = [*(h.line for h in starts[1:]), len(lines)]
+    chapters: list[tuple[str | None, str]] = [
+        (h.title, _prose("\n".join(lines[h.line : end])))
+        for h, end in zip(starts, ends, strict=True)
+    ]
+    opening = _prose("\n".join(lines[: starts[0].line]))
+    if title is not None and _only_says(opening, title):
+        first, said = chapters[0]
+        chapters[0] = (first, f"{opening.strip()}\n\n{said}")
+    else:
+        chapters.insert(0, (None, opening))
+    return title, chapters
+
+
+def _only_says(text: str, title: str) -> bool:
+    return text.strip().rstrip(".") == title.rstrip(".")
 
 
 def plain(text: str) -> str:
@@ -197,18 +261,19 @@ def document(text: str, wrapped: bool = False) -> str:
 KINDS = ("plain", "markdown", "document")
 
 
+def decoded(path: Path) -> str:
+    try:
+        return path.read_bytes().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError(f"{path} is not a UTF-8 text file.") from None
+
+
 def read(path: Path, kind: str | None = None) -> str:
     """The file's text for speaking, read as `kind`. Without one: markdown
     by its suffix, any other file as a hard-wrapped document, and `-` (stdin)
     as plain text; SSML (from `<speak`) as itself. vinoSearch's extracted text comes in on stdin as
     `document`. A file that isn't UTF-8 text is refused."""
-    if str(path) == "-":
-        text = sys.stdin.read()
-    else:
-        try:
-            text = path.read_bytes().decode("utf-8-sig")
-        except UnicodeDecodeError:
-            raise ValueError(f"{path} is not a UTF-8 text file.") from None
+    text = sys.stdin.read() if str(path) == "-" else decoded(path)
     if kind is None and ssml.is_ssml(text):
         return text
     if kind is None and str(path) != "-":

@@ -12,6 +12,9 @@ Design notes for vinoSpeak.
 | `vino_speak/playback.py` | `Speech` thread pipeline into `pw-play`/`paplay`/`aplay` |
 | `vino_speak/model.py` | Cache layout, pinned downloads, and SHA-256 verification |
 | `vino_speak/readable.py` | Markdown, extracted document, and plain-text normalization |
+| `vino_speak/epub.py` | EPUB text, cut into chapters at its table of contents |
+| `vino_speak/book.py` | A file as titled chapters |
+| `vino_speak/audiobook.py` | `.m4b` through ffmpeg, or a folder with a file for each chapter |
 | `vino_speak/session.py` | Reads vinoWhisper `.vwsession` bundles |
 | `vino_speak/serve.py` | `vinospeak --serve` JSON-lines worker for the GUI |
 | `vino_speak/api_server.py` | `vinospeak --http` OpenAI-compatible HTTP server |
@@ -203,6 +206,18 @@ file sizes match; a file lock coordinates downloads and deletion.
 `mimetype` header, entry count, and bounded read limits (`tests/test_session.py`).
 Transcript date headings use an English month list so host process locales do
 not feed non-English month names into an English voice.
+
+## Audiobooks
+
+libsndfile can't write AAC, so an `.m4b` goes through the system's `ffmpeg`. It
+runs twice: once to encode the speech as it is synthesized, and once to copy
+that with the chapter marks, since a chapter's length is known only after it has
+been spoken. Without `ffmpeg` each chapter becomes an MP3 in a folder. Both are
+built in a hidden folder beside the destination and moved there when whole.
+
+`epub.py` reads the package, contents and pages with `html.parser`, which
+expands no XML entities, and caps what it reads from the zip
+(`tests/test_epub.py`).
 
 ## Shared with the window
 

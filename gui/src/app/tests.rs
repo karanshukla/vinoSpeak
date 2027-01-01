@@ -123,6 +123,10 @@ if [ "$1" = "--serve" ]; then
             fi
             echo "{\"event\": \"saving\", \"id\": $saving, \"done\": 0.5}"
             [ -f "$dir/slow-save" ] && continue
+            if [ -f "$dir/no-ffmpeg" ]; then
+                echo "{\"event\": \"saved\", \"id\": $saving, \"seconds\": 65.0, \"folder\": \"${out%.m4b}\"}"
+                continue
+            fi
             : > "$out"
             [ -n "$sub" ] && : > "$sub"
             echo "{\"event\": \"saved\", \"id\": $saving, \"seconds\": 65.0}"
@@ -1903,6 +1907,30 @@ fn save_as_sends_the_file_the_voice_and_subtitles_and_reports_it_saved() {
     assert!(
         h.query_by_label("Save as MP3…").is_some(),
         "ready for another"
+    );
+}
+
+#[test]
+fn an_audiobook_save_names_its_file_and_says_when_it_became_a_folder() {
+    let scratch = Scratch::new();
+    scratch.mode("no-ffmpeg");
+    let mut h = notes_window(&scratch, "Save me.");
+    let ctx = h.ctx.clone();
+    let output = scratch.0.join("book.m4b");
+    h.state_mut().save_to(&ctx, output.clone());
+    let folder = output.with_extension("");
+    wait_for(
+        &mut h,
+        &format!(
+            "Saved {} (1:05). An MP3 for each chapter, as ffmpeg isn't installed",
+            folder.display()
+        ),
+    );
+    let file = &h.state().selected.as_ref().unwrap().path;
+    assert!(
+        scratch
+            .read("calls")
+            .contains(&format!(r#""file":"{}""#, file.display()))
     );
 }
 

@@ -42,10 +42,13 @@ fn worth_listing(hits: Vec<Hit>, most: usize) -> Vec<Hit> {
 }
 
 /// What vinospeak is given to read a hit: a document's text comes from
-/// vinoSearch, a session and any other file are opened by vinospeak itself.
+/// vinoSearch; an EPUB, a session and any other file are opened by vinospeak
+/// itself.
 fn source(index: &dyn Index, hit: &Hit, part: Part) -> anyhow::Result<Source> {
     match hit.kind {
-        Kind::Document => index.file_text(&hit.path).map(Source::Text),
+        Kind::Document if !search::is_epub(&hit.path) => {
+            index.file_text(&hit.path).map(Source::Text)
+        }
         Kind::Session { .. } => Ok(Source::Session(hit.path.clone(), part)),
         _ => Ok(Source::File(hit.path.clone())),
     }
@@ -315,6 +318,36 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A vinoSearch that isn't there.
+    struct Missing;
+
+    impl Index for Missing {
+        fn search(&self, _: &str) -> anyhow::Result<Vec<Hit>> {
+            anyhow::bail!("no vinoSearch")
+        }
+        fn recent(&self, _: u32) -> anyhow::Result<Vec<Hit>> {
+            anyhow::bail!("no vinoSearch")
+        }
+        fn file_text(&self, _: &std::path::Path) -> anyhow::Result<String> {
+            anyhow::bail!("no vinoSearch")
+        }
+    }
+
+    #[test]
+    fn an_epub_needs_no_vinosearch_and_a_pdf_does() {
+        let read = |path: &str| {
+            let hit = Hit {
+                name: String::new(),
+                description: String::new(),
+                kind: Kind::Document,
+                path: PathBuf::from(path),
+            };
+            source(&Missing, &hit, Part::Summary)
+        };
+        assert!(matches!(read("/a/book.EPUB"), Ok(Source::File(_))));
+        assert!(read("/a/paper.pdf").is_err());
+    }
 
     #[test]
     fn three_characters_are_searched_and_two_are_not() {

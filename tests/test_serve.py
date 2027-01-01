@@ -187,6 +187,33 @@ def test_cancel_save_and_a_second_save_cancel_the_one_under_way(tmp_path, fake_s
     assert [p.name for p in tmp_path.iterdir()] == ["b.wav"]
 
 
+def test_an_m4b_save_takes_the_files_chapters_and_names_the_folder(
+    tmp_path, fake_soundfile, monkeypatch
+):
+    monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
+    notes = tmp_path / "notes.md"
+    notes.write_text("## One\n\nFirst.\n\n## Two\n\nSecond.\n")
+    events = []
+    request = save_request(tmp_path, output=str(tmp_path / "book.m4b"), file=str(notes))
+    serve.serve(FakeSynthesizer(), then_wait(events, "saved", request), events.append)
+    assert events[-1]["folder"] == str(tmp_path / "book")
+    names = sorted(p.name for p in (tmp_path / "book").iterdir())
+    assert names == ["01 One.mp3", "02 Two.mp3"]
+
+
+def test_an_m4b_save_of_a_file_without_chapters_is_its_text_translated(
+    tmp_path, fake_soundfile, monkeypatch
+):
+    monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
+    synthesizer, events = FakeSynthesizer(), []
+    request = save_request(
+        tmp_path, output=str(tmp_path / "book.m4b"), file="/a/notes.pdf", translate="es"
+    )
+    serve.serve(synthesizer, then_wait(events, "saved", request), events.append, FakeTranslator)
+    assert [p.name for p in (tmp_path / "book").iterdir()] == ["01 book.mp3"]
+    assert synthesizer.rendered[0][0].startswith("[es] ")
+
+
 def test_a_translated_save_is_translated_whole_then_read_in_that_language(tmp_path, fake_soundfile):
     synthesizer, events = FakeSynthesizer(), []
     request = save_request(tmp_path, translate="es", voice="ef_dora")

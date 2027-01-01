@@ -87,3 +87,8 @@ install a player below or write files with `--output`:
 | openSUSE | `pipewire-tools` | `pulseaudio-utils` |
 
 Run `vinospeak doctor` to see which player vinoSpeak selected.
+
+## ffmpeg
+
+Optional. vinoSpeak uses it to write `.m4b` audiobooks; every other format works
+without it. It needs the `aac` encoder, which distro builds include.

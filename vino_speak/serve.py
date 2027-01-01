@@ -14,7 +14,9 @@ Requests, one JSON object a line on stdin:
     {"op": "stop"}
     {"op": "save", "id": 2, "text": "...", "voice": ..., "language": ..., "speed": ...,
      "translate": null, "output": "/home/me/notes.mp3", "subtitles": null (or "/home/me/notes.srt")}
-        (beside the reading, not in place of it; a second save cancels the first)
+        (beside the reading, not in place of it; a second save cancels the first.
+        An .m4b output is an audiobook: "file", the path the text came from,
+        gives it chapters if it is an EPUB or Markdown, else the text is one)
     {"op": "cancel-save"}
     {"op": "lexicon"}  (lexicon.toml read again; the next reading respells with it)
 
@@ -33,7 +35,8 @@ Events, one a line on stdout:
     {"event": "done", "id": 1, "stopped": false}
     {"event": "error", "id": 1, "message": "..."}  (id null for a request that didn't parse)
     {"event": "saving", "id": 2, "done": 0.4}       (how much of a save is synthesized, 0 to 1)
-    {"event": "saved", "id": 2, "seconds": 12.3}    (the file and its subtitles are whole)
+    {"event": "saved", "id": 2, "seconds": 12.3}    (the file and its subtitles are whole;
+        with "folder" when there was no ffmpeg, and that holds an MP3 for each chapter)
     {"event": "save-cancelled", "id": 2}            (nothing was left behind)
 
 A speak or a stop ends the reading before it; a volume, pause, resume, save,
@@ -329,6 +332,8 @@ class Saving:
         emit: Emit,
         translators: Translators,
     ) -> None:
+        from .audiobook import is_audiobook
+        from .audiobook import target as target_for
         from .save import check_output
         from .subtitles import check_suffix
 
@@ -347,7 +352,12 @@ class Saving:
         output = _path(request, "output")
         if output is None:
             raise ValueError("A save request needs an output file.")
-        check_output(output)
+        self.book = None
+        if is_audiobook(output):
+            self.book = target_for(output)
+        else:
+            check_output(output)
+        self.file = _path(request, "file")
         subtitles = _path(request, "subtitles")
         if subtitles is not None:
             check_suffix(subtitles)
@@ -368,9 +378,12 @@ class Saving:
         )
         self.thread.start()
 
-    def _progress(self, done: int, total: int) -> None:
+    def _go_on(self) -> None:
         if self.cancelled.is_set():
             raise Cancelled
+
+    def _progress(self, done: int, total: int) -> None:
+        self._go_on()
         self.emit({"event": "saving", "id": self.id, "done": round(done / total, 3)})
 
     def _run(
@@ -385,25 +398,55 @@ class Saving:
         subtitles: Path | None,
         translators: Translators,
     ) -> None:
+        from . import book
+        from .audiobook import save_book
         from .save import save
 
+        def translated(text: str) -> str:
+            pieces = translators().stream(text, target or "")
+            return "\n\n".join(p for p in pieces if p and not self.cancelled.is_set())
+
         try:
-            if target:
-                pieces = translators().stream(text, target)
-                text = "\n\n".join(p for p in pieces if p and not self.cancelled.is_set())
-                language = target
-            if self.cancelled.is_set():
-                raise Cancelled
-            seconds = save(
-                synthesizer, text, output, voice, language, speed, subtitles, self._progress
-            )
+            if self.book is None:
+                text = translated(text) if target else text
+                self._go_on()
+                seconds = save(
+                    synthesizer,
+                    text,
+                    output,
+                    voice,
+                    target or language,
+                    speed,
+                    subtitles,
+                    self._progress,
+                )
+            else:
+                if self.file is not None and book.has_chapters(self.file):
+                    found = book.load(self.file)
+                else:
+                    found = book.of_text(text, output.stem)
+                found = found.translated(translated) if target else found
+                self._go_on()
+                seconds = save_book(
+                    synthesizer,
+                    found,
+                    self.book,
+                    voice,
+                    target or language,
+                    speed,
+                    subtitles,
+                    self._progress,
+                )
         except Cancelled:
             self.emit({"event": "save-cancelled", "id": self.id})
             return
         except Exception as error:  # noqa: BLE001 - reported to the window
             self.emit({"event": "error", "id": self.id, "message": str(error)})
             return
-        self.emit({"event": "saved", "id": self.id, "seconds": round(seconds, 2)})
+        saved = {"event": "saved", "id": self.id, "seconds": round(seconds, 2)}
+        if self.book is not None and self.book.is_folder:
+            saved["folder"] = str(self.book.path)
+        self.emit(saved)
 
     def cancel(self) -> None:
         self.cancelled.set()

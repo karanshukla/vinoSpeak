@@ -103,6 +103,12 @@ pub fn kind_of(path: &Path, gicon: &str) -> Kind {
     }
 }
 
+/// Whether vinospeak reads this itself, chapters and all.
+pub fn is_epub(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
+}
+
 fn string(meta: &HashMap<String, OwnedVariant>, key: &str) -> String {
     meta.get(key)
         .and_then(|v| String::try_from(v.clone()).ok())

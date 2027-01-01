@@ -45,7 +45,7 @@ search is disabled and the window lists vinoWhisper sessions from
 `~/.var/app/io.github.karanshukla.vinowhisper/data/...`; you can still open
 files via **Open file…**, drag-and-drop, or `vinospeak-gui FILE`. With
 vinoSearch running, sessions appear alongside recent files, and PDFs/documents
-use vinoSearch's extracted text. Spreadsheets and source code are omitted from
+use vinoSearch's extracted text. EPUBs open without it. Spreadsheets and source code are omitted from
 the GUI lists.
 
 For vinoWhisper sessions, a **Summary / Transcript** toggle switches parts
@@ -61,6 +61,8 @@ For vinoWhisper sessions, a **Summary / Transcript** toggle switches parts
   current sentence once released (staying paused if paused).
 - **Save as** exports in the background without interrupting playback, using the
   format and subtitle options from the **Audio** page. Canceling removes partial files.
+  **Audiobook** writes an `.m4b` with an EPUB's or Markdown file's chapters, or a
+  folder of MP3s if `ffmpeg` isn't installed.
 - The sentence being spoken is tinted, and the text scrolls along with it. Scroll
   it out of sight and the text stays where you put it.
 - A file stopped partway shows **Continue**, which goes back to the sentence it
@@ -82,7 +84,7 @@ What is set once has its own pages in the sidebar, below the audio modes:
 | Page | What it does |
 |---|---|
 | Speech | **Blend with** and **Mix** blend a second voice into the primary voice. **German voices** downloads and deletes Victoria and Martin. **Pronunciations** edits `~/.config/vinospeak/lexicon.toml` ([docs/usage.md](../docs/usage.md#pronunciations)) and reloads it in the worker on save. |
-| Audio | **Output** selects the audio sink. **Reading positions** clears where files were left off. **Format** (MP3, Opus, Ogg Vorbis, FLAC, WAV) and **Subtitles** (`.srt`) are what **Save as** uses. |
+| Audio | **Output** selects the audio sink. **Reading positions** clears where files were left off. **Format** (MP3, Opus, Ogg Vorbis, FLAC, WAV, Audiobook) and **Subtitles** (`.srt`) are what **Save as** uses. |
 | Models | **Device** picks the hardware. Also shows the `vinospeak` path and cached model sizes, with delete controls (see [Model management](#model-management)) and the [translation](#translation) model's download. |
 | General | **Speech API** runs `vinospeak --http 8880` while the window is open (loads a separate model instance). **Updates** sets reminders and automatic updates. |
 

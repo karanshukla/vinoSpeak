@@ -4,7 +4,9 @@ with subtitles timed from the samples if asked for."""
 from __future__ import annotations
 
 import contextlib
+import itertools
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -57,6 +59,68 @@ def check_output(path: Path) -> tuple[str, str]:
     return found
 
 
+@dataclass(frozen=True)
+class Tags:
+    title: str
+    album: str
+    artist: str | None
+    track: int
+
+
+def rendered(
+    synthesizer: Synthesizes,
+    steps: list[Step],
+    write: Callable[[Any], None],
+    at: float = 0.0,
+    on_step: Callable[[], None] | None = None,
+) -> tuple[float, list[subtitles.Cue]]:
+    """Each step synthesized and written, starting `at` seconds in: where it
+    ends, and a cue for everything said."""
+    cues: list[subtitles.Cue] = []
+    for step in steps:
+        audio = synthesizer.render(step)
+        if audio.sample_rate != SAMPLE_RATE:
+            raise RuntimeError(f"Speech came at {audio.sample_rate} Hz, not {SAMPLE_RATE}.")
+        write(audio.samples)
+        length = len(audio.samples) / SAMPLE_RATE
+        if step.text:
+            cues += subtitles.split(at, at + length, step.written)
+        at += length
+        if on_step is not None:
+            on_step()
+    return at, cues
+
+
+def save_steps(
+    synthesizer: Synthesizes,
+    steps: list[Step],
+    output: Path,
+    subtitles_to: Path | None = None,
+    on_step: Callable[[], None] | None = None,
+    tags: Tags | None = None,
+) -> float:
+    """Synthesize the steps into `output`, which appears only once it is
+    whole, and return its length in seconds."""
+    sf = require_soundfile()
+    container, encoding = check_output(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    partial = output.with_name(output.name + PARTIAL)
+    try:
+        with sf.SoundFile(partial, "w", SAMPLE_RATE, 1, encoding, format=container) as out:
+            if tags is not None:
+                out.title, out.album, out.tracknumber = tags.title, tags.album, str(tags.track)
+                if tags.artist:
+                    out.artist = tags.artist
+            seconds, cues = rendered(synthesizer, steps, out.write, on_step=on_step)
+        partial.replace(output)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            partial.unlink()
+    if subtitles_to is not None:
+        subtitles.write(subtitles_to, cues)
+    return seconds
+
+
 def save(
     synthesizer: Synthesizes,
     text: str,
@@ -68,34 +132,17 @@ def save(
     on_progress: Progress | None = None,
 ) -> float:
     """Synthesize the text into `output` and return its length in seconds.
-    The file appears only once it is whole. With subtitles each sentence is
-    synthesized alone, so its cue starts when it does."""
-    sf = require_soundfile()
-    container, encoding = check_output(output)
+    With subtitles each sentence is synthesized alone, so its cue starts when
+    it does."""
+    require_soundfile()
+    check_output(output)
     if subtitles_to is not None:
         subtitles.check_suffix(subtitles_to)
     steps = synthesizer.plan(text, voice, language, speed, by_sentence=subtitles_to is not None)
-    cues: list[subtitles.Cue] = []
-    at = 0.0
-    output.parent.mkdir(parents=True, exist_ok=True)
-    partial = output.with_name(output.name + PARTIAL)
-    try:
-        with sf.SoundFile(partial, "w", SAMPLE_RATE, 1, encoding, format=container) as out:
-            for done, step in enumerate(steps, 1):
-                audio = synthesizer.render(step)
-                if audio.sample_rate != SAMPLE_RATE:
-                    raise RuntimeError(f"Speech came at {audio.sample_rate} Hz, not {SAMPLE_RATE}.")
-                out.write(audio.samples)
-                length = len(audio.samples) / SAMPLE_RATE
-                if step.text:
-                    cues += subtitles.split(at, at + length, step.written)
-                at += length
-                if on_progress is not None:
-                    on_progress(done, len(steps))
-        partial.replace(output)
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            partial.unlink()
-    if subtitles_to is not None:
-        subtitles.write(subtitles_to, cues)
-    return at
+    counted = itertools.count(1)
+
+    def on_step() -> None:
+        if on_progress is not None:
+            on_progress(next(counted), len(steps))
+
+    return save_steps(synthesizer, steps, output, subtitles_to, on_step)

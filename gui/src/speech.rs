@@ -43,6 +43,16 @@ pub enum Source {
     Session(PathBuf, Part),
 }
 
+/// What to save and where.
+pub struct Save<'a> {
+    pub text: &'a str,
+    /// Where the text came from, for an audiobook's chapters.
+    pub file: Option<&'a Path>,
+    /// Its suffix names the format.
+    pub output: &'a Path,
+    pub subtitles: Option<&'a Path>,
+}
+
 /// Which part of a vinoWhisper session to read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
@@ -252,6 +262,9 @@ pub enum Event {
     Saved {
         id: u64,
         seconds: f32,
+        /// Where an audiobook's chapters went when there was no ffmpeg to
+        /// make one file of them.
+        folder: Option<PathBuf>,
     },
     /// The save was cancelled and left nothing behind.
     SaveCancelled {
@@ -327,6 +340,10 @@ fn event(line: &str) -> Option<Event> {
                 .get("seconds")
                 .and_then(serde_json::Value::as_f64)
                 .unwrap_or(0.0) as f32,
+            folder: v
+                .get("folder")
+                .and_then(serde_json::Value::as_str)
+                .map(PathBuf::from),
         },
         "save-cancelled" => Event::SaveCancelled { id: id? },
         "done" => Event::Done { id: id? },
@@ -465,29 +482,27 @@ impl Worker {
         Ok(self.next_id)
     }
 
-    /// Save `text` spoken into `output` (its suffix names the format), with
-    /// subtitles timed to it if given, beside any reading; a save under way
-    /// is cancelled first. Its id for the events.
+    /// Save beside any reading; a save under way is cancelled first. Its id
+    /// for the events.
     pub fn save(
         &mut self,
-        text: &str,
+        save: &Save,
         voice: &Spoken,
         speed: f32,
         translate: Option<&str>,
-        output: &Path,
-        subtitles: Option<&Path>,
     ) -> Result<u64> {
         self.next_id += 1;
         self.send(&serde_json::json!({
             "op": "save",
             "id": self.next_id,
-            "text": text,
+            "text": save.text,
+            "file": save.file,
             "voice": voice.spec,
             "language": if translate.is_some() { None } else { Some(voice.language) },
             "speed": speed,
             "translate": translate,
-            "output": output,
-            "subtitles": subtitles,
+            "output": save.output,
+            "subtitles": save.subtitles,
         }))?;
         Ok(self.next_id)
     }
@@ -722,7 +737,16 @@ mod tests {
             event(r#"{"event": "saved", "id": 3, "seconds": 12.5}"#),
             Some(Event::Saved {
                 id: 3,
-                seconds: 12.5
+                seconds: 12.5,
+                folder: None
+            })
+        );
+        assert_eq!(
+            event(r#"{"event": "saved", "id": 3, "seconds": 1, "folder": "/a/b"}"#),
+            Some(Event::Saved {
+                id: 3,
+                seconds: 1.0,
+                folder: Some(PathBuf::from("/a/b"))
             })
         );
         assert_eq!(
