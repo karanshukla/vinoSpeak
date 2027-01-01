@@ -52,7 +52,7 @@ impl Controls<'_> {
             }
             Some(Step::ConfirmDownload) => confirm(
                 ui,
-                Button::primary("Download").small(),
+                Button::tonal("Download").small(),
                 Pressed::Start(Step::Downloading),
             ),
             Some(Step::ConfirmDelete) => confirm(

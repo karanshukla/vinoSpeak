@@ -251,7 +251,7 @@ impl App {
         egui::Frame::new()
             .fill(p.bg)
             .stroke(Stroke::new(1.0_f32, p.rule))
-            .corner_radius(8.0)
+            .corner_radius(theme::shape::SMALL)
             .show(ui, |ui| {
                 a11y::list_box(ui, "Files");
                 ui.spacing_mut().item_spacing.y = 0.0;

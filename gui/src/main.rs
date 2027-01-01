@@ -73,6 +73,7 @@ fn main() -> ExitCode {
             vino_ui::theme::use_system_colours(&cc.egui_ctx, look.system_colors);
             let mut app = app::App::new();
             app.app_title_bar = app_title_bar;
+            app.follow_text_scale(&cc.egui_ctx, vino_ui::theme::desktop_text_scale());
             app.show_on_the_bus(&cc.egui_ctx);
             Ok(Box::new(app))
         }),

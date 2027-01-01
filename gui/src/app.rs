@@ -486,10 +486,10 @@ impl App {
             egui::Order::Foreground,
             egui::Id::unique("drop-overlay"),
         ));
-        painter.rect_filled(rect, 12.0, p.bg.gamma_multiply(0.86));
+        painter.rect_filled(rect, theme::shape::MEDIUM, p.bg.gamma_multiply(0.86));
         painter.rect_stroke(
             rect,
-            12.0,
+            theme::shape::MEDIUM,
             egui::Stroke::new(2.0_f32, p.accent),
             egui::StrokeKind::Inside,
         );

@@ -603,7 +603,12 @@ fn mute_quiets_the_reading_under_way_without_stopping_it() {
             .contains(r#"{"op":"volume","volume":0.0}"#)
     });
     h.run();
-    h.get_by_role_and_label(Role::Button, "Unmute").click();
+    let mute = h.get_by_role_and_label(Role::Button, "Mute");
+    assert_eq!(
+        mute.accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::True)
+    );
+    mute.click();
     wait_until(&mut h, "the volume back", |_| {
         scratch
             .read("calls")

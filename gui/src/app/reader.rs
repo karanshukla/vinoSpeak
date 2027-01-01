@@ -60,7 +60,7 @@ fn piece(ui: &mut egui::Ui, text: &str, spoken: bool) {
         } else {
             egui::Color32::TRANSPARENT
         })
-        .corner_radius(6)
+        .corner_radius(theme::shape::SMALL)
         .inner_margin(Margin::symmetric(8, 4))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());

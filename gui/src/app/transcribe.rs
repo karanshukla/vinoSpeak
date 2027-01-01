@@ -120,10 +120,10 @@ fn piano_roll(ui: &mut egui::Ui, notes: &[DetectedNote], playhead: Option<f64>) 
         return;
     }
     let painter = ui.painter();
-    painter.rect_filled(rect, 6.0, p.field);
+    painter.rect_filled(rect, theme::shape::SMALL, p.field);
     painter.rect_stroke(
         rect,
-        6.0,
+        theme::shape::SMALL,
         Stroke::new(1.0_f32, p.rule),
         egui::StrokeKind::Inside,
     );
@@ -215,7 +215,6 @@ impl App {
         let mut export_midi = false;
         let mut save_slow = false;
         let mut run_check = false;
-        let mut copy_tab: Option<String> = None;
 
         widgets::page_scroll(ui, TITLE, widgets::CONTENT_MAX, |ui| {
             if !bar {
@@ -272,17 +271,23 @@ impl App {
                         ui.add_enabled_ui(!self.transcribe.running, |ui| {
                             controls::in_order(ui, |ui| {
                                 ui.spacing_mut().item_spacing.x = 8.0;
-                                ui.add(widgets::field(
+                                let start = ui.add(widgets::field(
                                     &mut self.transcribe.start_text,
                                     "Start",
                                     TIME_WIDTH,
                                 ));
+                                ui.ctx().accesskit_node_builder(start.id, |node| {
+                                    node.set_label("Region start");
+                                });
                                 widgets::muted(ui, "to");
-                                ui.add(widgets::field(
+                                let end = ui.add(widgets::field(
                                     &mut self.transcribe.end_text,
                                     "End",
                                     TIME_WIDTH,
                                 ));
+                                ui.ctx().accesskit_node_builder(end.id, |node| {
+                                    node.set_label("Region end");
+                                });
                                 let can_preview = self.transcribe.file.is_some();
                                 let label = if self.transcribe.playing {
                                     "Stop"
@@ -335,9 +340,14 @@ impl App {
                             } else {
                                 "Save slow clip…"
                             };
-                            let ready = self.transcribe.file.is_some() && !self.transcribe.slowing;
+                            let ready = self.transcribe.file.is_some();
                             if ui
-                                .add_enabled(ready, Button::secondary(label).small())
+                                .add_enabled(
+                                    ready,
+                                    Button::secondary(label)
+                                        .small()
+                                        .busy(self.transcribe.slowing),
+                                )
                                 .clicked()
                             {
                                 save_slow = true;
@@ -361,11 +371,12 @@ impl App {
                     if self.transcribe.running {
                         controls::in_order(ui, |ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
-                            widgets::spinner(ui);
                             if let Some((done, total)) = self.transcribe.progress
                                 && total > 0
                             {
                                 widgets::progress(ui, done as f32 / total as f32, 120.0);
+                            } else {
+                                widgets::spinner(ui);
                             }
                             if ui.add(Button::secondary("Cancel").small()).clicked() {
                                 cancel_transcribe = true;
@@ -397,7 +408,6 @@ impl App {
                     Row::new("Detected notes").help(&summary).show(ui, |ui, _| {
                         controls::in_order(ui, |ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
-                            let can_check = count > 0 && !self.transcribe.checking;
                             let check_label = if self.transcribe.checking {
                                 "Rendering…"
                             } else {
@@ -405,23 +415,28 @@ impl App {
                             };
                             if ui
                                 .add_enabled(
-                                    can_check,
+                                    count > 0,
                                     Button::secondary(check_label)
                                         .icon(Icon::Headphones)
-                                        .small(),
+                                        .small()
+                                        .busy(self.transcribe.checking),
                                 )
                                 .clicked()
                             {
                                 run_check = true;
                             }
-                            let can_export = count > 0 && !self.transcribe.exporting;
                             let label = if self.transcribe.exporting {
                                 "Exporting…"
                             } else {
                                 "Export MIDI…"
                             };
                             if ui
-                                .add_enabled(can_export, Button::tonal(label).icon(Icon::Download))
+                                .add_enabled(
+                                    count > 0,
+                                    Button::tonal(label)
+                                        .icon(Icon::Download)
+                                        .busy(self.transcribe.exporting),
+                                )
                                 .clicked()
                             {
                                 export_midi = true;
@@ -447,15 +462,8 @@ impl App {
                                     );
                                     if self.transcribe.view == ResultView::GuitarTab
                                         && let Some(tab) = &guitar_tab
-                                        && ui
-                                            .add(
-                                                Button::secondary("Copy tab")
-                                                    .icon(Icon::Copy)
-                                                    .small(),
-                                            )
-                                            .clicked()
                                     {
-                                        copy_tab = Some(tab.clone());
+                                        widgets::copy_button(ui, tab, "Copy tab");
                                     }
                                 });
                             }
@@ -535,10 +543,6 @@ impl App {
         }
         if export_midi {
             self.ask_where_to_export_midi(&ctx);
-        }
-        if let Some(tab) = copy_tab {
-            ctx.copy_text(tab);
-            self.transcribe.status = Some("Copied guitar tab to clipboard.".to_owned());
         }
     }
 
