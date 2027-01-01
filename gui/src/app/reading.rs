@@ -55,10 +55,11 @@ impl App {
         }
     }
 
-    /// Read the previewed text from where it was left off, or else its start;
+    /// Read the previewed text from where it was left off, or else the start
+    /// of the chapter shown or of the whole text;
     /// the worker stops whatever it was reading first.
     pub(super) fn read_aloud(&mut self, ctx: &egui::Context) {
-        self.read_from(ctx, self.left_off.unwrap_or(0.0));
+        self.read_from(ctx, self.left_off_here().unwrap_or(self.chapter_start()));
     }
 
     /// Read the previewed text again from the sentence `at` (0 to 1) into it,

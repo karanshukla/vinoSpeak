@@ -16,6 +16,8 @@ OPENING = "Opening"
 class Chapter:
     title: str
     text: str
+    # How deep in the contents it is: 2 for a chapter listed under a part
+    depth: int = 1
 
 
 @dataclass(frozen=True)
@@ -37,13 +39,13 @@ def of_text(text: str, title: str) -> Book:
     return Book(title, (Chapter(title, text),))
 
 
-def _titled(chapters: list[tuple[str | None, str]]) -> tuple[Chapter, ...]:
+def _titled(chapters: list[tuple[str | None, str, int]]) -> tuple[Chapter, ...]:
     """Each chapter with something to say, named; text before the first title
     is the opening."""
-    said = [(title, text) for title, text in chapters if text.strip()]
+    said = [(title, text, depth) for title, text, depth in chapters if text.strip()]
     return tuple(
-        Chapter(title or (OPENING if n == 1 else f"Chapter {n}"), text)
-        for n, (title, text) in enumerate(said, 1)
+        Chapter(title or (OPENING if n == 1 else f"Chapter {n}"), text, depth)
+        for n, (title, text, depth) in enumerate(said, 1)
     )
 
 
@@ -56,6 +58,7 @@ def load(path: Path) -> Book:
     """An EPUB or Markdown file with its chapters, or ValueError saying why not."""
     if epub.is_epub(path):
         found = epub.load(path)
-        return Book(found.title or path.stem, _titled(found.chapters), found.author, found.cover)
+        sections = _titled([(c.title, c.text, c.depth) for c in found.chapters])
+        return Book(found.title or path.stem, sections, found.author, found.cover)
     title, chapters = readable.markdown_chapters(readable.decoded(path))
-    return Book(title or path.stem, _titled(chapters))
+    return Book(title or path.stem, _titled([(t, text, 1) for t, text in chapters]))

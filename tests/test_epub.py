@@ -10,7 +10,7 @@ PNG = b"\x89PNG\r\n\x1a\n picture"
 
 
 def chapters(path):
-    return epub.load(path).chapters
+    return [(c.title, c.text) for c in epub.load(path).chapters]
 
 
 def test_pages_are_read_in_order_with_the_contents_titles(tmp_path):
@@ -21,9 +21,9 @@ def test_pages_are_read_in_order_with_the_contents_titles(tmp_path):
     )
     found = epub.load(path)
     assert (found.title, found.author, found.cover) == ("The Book", "A. Writer", None)
-    assert [title for title, _ in found.chapters] == ["Chapter One", "Chapter Two"]
-    assert "One" in found.chapters[0][1] and "First." in found.chapters[0][1]
-    assert found.chapters[1][1].strip() == "Second."
+    assert [title for title, _ in chapters(path)] == ["Chapter One", "Chapter Two"]
+    assert "One" in found.chapters[0].text and "First." in found.chapters[0].text
+    assert found.chapters[1].text.strip() == "Second."
     assert "Contents" not in epub.read(path)
 
 
@@ -48,7 +48,7 @@ def test_contents_two_deep_are_chapters_and_a_third_level_is_not(tmp_path):
     inner = entry("b.xhtml", "Chapter", entry("c.xhtml", "Section"))
     pages = {f"{n}.xhtml": f"<p>Text {n}.</p>" for n in "abc"}
     path = epubs.write(tmp_path / "b.epub", pages, entry("a.xhtml", "Part", inner))
-    assert [title for title, _ in chapters(path)] == ["Part", "Chapter"]
+    assert [(c.title, c.depth) for c in epub.load(path).chapters] == [("Part", 1), ("Chapter", 2)]
 
 
 def test_an_epub_2_is_cut_by_its_ncx(tmp_path):

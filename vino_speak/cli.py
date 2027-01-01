@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -97,6 +98,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--print-text",
         action="store_true",
         help="Print spoken text and exit without loading the model.",
+    )
+    parser.add_argument(
+        "--print-chapters",
+        action="store_true",
+        help="Print an EPUB's chapters and their spoken text as JSON (used by the GUI).",
     )
     parser.add_argument(
         "--output",
@@ -413,6 +419,28 @@ def print_text(
     print(script.spoken(steps))
 
 
+def print_chapters(parser: argparse.ArgumentParser, arguments: argparse.Namespace) -> None:
+    """What --print-text prints, cut into chapters: their texts joined by a
+    blank line are the same text (pinned by
+    `test_cli.py::test_an_epubs_chapters_join_into_the_text_it_prints`)."""
+    path = arguments.file
+    if path is None or not epub.is_epub(path):
+        parser.error("--print-chapters requires an EPUB (--file book.epub)")
+    respellings = load_lexicon(parser, arguments)
+    try:
+        chapters = book.load(path).chapters
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(
+        json.dumps(
+            [
+                {"title": c.title, "depth": c.depth, "text": respellings.apply(c.text)}
+                for c in chapters
+            ]
+        )
+    )
+
+
 def play_or_save(
     parser: argparse.ArgumentParser,
     arguments: argparse.Namespace,
@@ -591,6 +619,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     if arguments.serve:
         serve_requests(parser, arguments)
+        return
+    if arguments.print_chapters:
+        print_chapters(parser, arguments)
         return
     text = text_to_speak(parser, arguments)
     if arguments.subtitles is not None and arguments.output is None:
