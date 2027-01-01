@@ -1,4 +1,4 @@
-//! Settings' Pronunciations: lexicon.toml's words, edited in place and saved
+//! Speech's Pronunciations: lexicon.toml's words, edited in place and saved
 //! for the worker to read again before the next reading.
 
 use std::path::PathBuf;
@@ -10,7 +10,7 @@ use vino_ui::widgets::{self, Button, Row, Tone};
 use super::App;
 use crate::lexicon::{self, Entry};
 
-/// lexicon.toml as Settings shows it.
+/// lexicon.toml as the page shows it.
 #[derive(Default)]
 pub(super) struct Pronunciations {
     /// None when there is no home to keep it in.
@@ -61,7 +61,7 @@ impl App {
         widgets::group_help(ui, "Respell words so they're pronounced the way you want.");
         if let Some(error) = self.lexicon.error.clone() {
             let help =
-                format!("Couldn't read lexicon.toml: {error} Fix the file and reopen Settings.");
+                format!("Couldn't read lexicon.toml: {error} Fix the file and reopen this page.");
             widgets::group(ui, |ui| {
                 Row::new("lexicon.toml")
                     .help(&help)

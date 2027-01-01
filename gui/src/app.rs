@@ -1,5 +1,5 @@
 //! The window: a sidebar with the search, vinoSearch's hits (or the files
-//! changed most recently), Settings and About, and the chosen file as
+//! changed most recently), the settings pages and About, and the chosen file as
 //! vinoSpeak will say it, with Read aloud and Stop. Narrow, the sidebar
 //! becomes tabs. Its
 //! look is vino-ui's, shared with the other vinoPilot apps.
@@ -13,9 +13,9 @@
 //! - `german`: the German voices' downloads; `download`: a model row's buttons
 //! - `translation`: the translation model's download, and the Translate picker
 //! - `sidebar`, `header`, `results`, `reader`, `player`, `volume`: what is drawn
-//! - `settings`, `about`: the Settings and About pages
+//! - `settings`, `about`: the settings, Appearance and About pages
 //! - `save`: saving the speech to an audio file
-//! - `lexicon`, `api`: Settings' Pronunciations and Speech API
+//! - `lexicon`, `api`: Speech's Pronunciations, and General's Speech API
 //! - `choices`: the voice, speed and volume kept between runs
 //! - `capture`: the screenshot taken with nobody at the screen
 //! - `media`: the desktop's media controls (MPRIS) and Space
@@ -129,7 +129,10 @@ pub(crate) enum Page {
     Separate,
     Vocals,
     Transcribe,
-    Settings,
+    Speech,
+    Audio,
+    Models,
+    General,
     Appearance,
     About,
 }
@@ -209,7 +212,7 @@ pub struct App {
     update_reminders: bool,
     auto_update: bool,
     text_scale: Option<f32>,
-    /// Settings or About in place of the reader, until a file is picked.
+    /// A settings page or About in place of the reader, until a file is picked.
     page: Page,
     /// A narrow window shows the list in place of the reader, as its Files tab.
     listing: bool,
@@ -229,7 +232,7 @@ pub struct App {
     saving: Option<save::Saving>,
     /// How the last save went.
     save_note: Option<String>,
-    /// Settings' Pronunciations: lexicon.toml's words.
+    /// Speech's Pronunciations: lexicon.toml's words.
     lexicon: lexicon::Pronunciations,
     /// Whether the speech API's switch is on, the server, and how it is doing.
     api_on: bool,
@@ -275,9 +278,14 @@ impl App {
             app.listing = false;
         }
         if let Ok(settings) = std::env::var("VINOSPEAK_GUI_SETTINGS") {
-            app.open_settings();
+            let delete = settings == "delete";
+            app.open_page(if delete {
+                Page::Models
+            } else {
+                settings::page_named(&settings)
+            });
             app.listing = false;
-            app.model.confirm = settings == "delete";
+            app.model.confirm = delete;
         }
         app
     }
@@ -509,7 +517,7 @@ impl App {
     }
 
     /// The page's title up in the window's bar: the chosen file, Separate,
-    /// Transcribe, Settings or About.
+    /// Transcribe, a settings page or About.
     fn bar_title(&mut self, ui: &mut egui::Ui) {
         if let Some(name) = self.page_title() {
             let title = widgets::title(ui, name);
@@ -536,14 +544,14 @@ impl App {
             Page::Separate => Some(separate::TITLE),
             Page::Vocals => Some(separate::VOCALS_TITLE),
             Page::Transcribe => Some(transcribe::TITLE),
-            Page::Settings => Some(settings::TITLE),
+            Page::Speech | Page::Audio | Page::Models | Page::General => settings::title(self.page),
             Page::Appearance => Some(settings::APPEARANCE_TITLE),
             Page::About => Some(vino_ui::about::TITLE),
         }
     }
 
     /// Beside the sidebar, or under the narrow header's tabs: the Read files
-    /// browser or reader, Separate, Transcribe, Settings, Appearance, or About.
+    /// browser or reader, Separate, Transcribe, a settings page, Appearance, or About.
     fn page(&mut self, root: &mut egui::Ui, wide: bool, bar: bool, inset: f32) {
         let p = theme::palette(root.ctx());
         let top = if bar {
@@ -583,10 +591,10 @@ impl App {
                     egui::Frame::NONE
                         .inner_margin(margin)
                         .show(ui, |ui| self.appearance_page(ui, bar));
-                } else if self.page == Page::Settings {
+                } else if let Some(title) = settings::title(self.page) {
                     egui::Frame::NONE
                         .inner_margin(margin)
-                        .show(ui, |ui| self.settings_page(ui, bar));
+                        .show(ui, |ui| self.settings_page(ui, title, bar));
                 } else {
                     self.reader(ui, inset, top, bar);
                 }

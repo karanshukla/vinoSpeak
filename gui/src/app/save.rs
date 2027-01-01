@@ -74,7 +74,7 @@ fn length(seconds: f32) -> String {
 
 impl App {
     /// The player's Save as…; while saving, how far it is and Cancel. The
-    /// format and subtitles are chosen on Settings.
+    /// format and subtitles are chosen on Audio.
     pub(super) fn save_cell(&mut self, ui: &mut egui::Ui) {
         let width = ui.available_width();
         if let Some(saving) = &self.saving {

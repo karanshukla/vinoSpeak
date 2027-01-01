@@ -60,7 +60,7 @@ For vinoWhisper sessions, a **Summary / Transcript** toggle switches parts
   **Speed**, **Output**, **Blend with**, or **Mix** restarts playback from the
   current sentence once released (staying paused if paused).
 - **Save as** exports in the background without interrupting playback, using the
-  format and subtitle options from **Settings**. Canceling removes partial files.
+  format and subtitle options from the **Audio** page. Canceling removes partial files.
 - Clicking, dragging, or using arrow keys on the progress bar restarts from
   that sentence.
 - Pressing `Space` pauses and resumes playback (outside the search box). The
@@ -68,36 +68,35 @@ For vinoWhisper sessions, a **Summary / Transcript** toggle switches parts
   the session bus; position and length are estimated from text (see
   [docs/architecture.md](../docs/architecture.md#media-controls)).
 
-## Settings
+## Settings pages
 
-| Group | What it does |
+What is set once has its own pages in the sidebar, below the audio modes:
+
+| Page | What it does |
 |---|---|
-| Voice | **Blend with** and **Mix** blend a second voice into the primary voice. |
-| Playback | **Output** selects the audio sink. |
-| Save as audio | **Format** (MP3, Opus, Ogg Vorbis, FLAC, WAV) and **Subtitles** (`.srt`) for **Save as**. |
-| Pronunciations | Edits `~/.config/vinospeak/lexicon.toml` ([docs/usage.md](../docs/usage.md#pronunciations)) and reloads it in the worker on save. |
-| Translation | Downloads or deletes the local translation model (see [Translation](#translation)). |
-| Speech API | Runs `vinospeak --http 8880` while the window is open (loads a separate model instance). |
-| Model | Shows the `vinospeak` path, cached model sizes, and delete controls (see [Model management](#model-management)). |
+| Speech | **Blend with** and **Mix** blend a second voice into the primary voice. **German voices** downloads and deletes Victoria and Martin. **Pronunciations** edits `~/.config/vinospeak/lexicon.toml` ([docs/usage.md](../docs/usage.md#pronunciations)) and reloads it in the worker on save. |
+| Audio | **Output** selects the audio sink. **Format** (MP3, Opus, Ogg Vorbis, FLAC, WAV) and **Subtitles** (`.srt`) are what **Save as** uses. |
+| Models | **Device** picks the hardware. Also shows the `vinospeak` path and cached model sizes, with delete controls (see [Model management](#model-management)) and the [translation](#translation) model's download. |
+| General | **Speech API** runs `vinospeak --http 8880` while the window is open (loads a separate model instance). **Updates** sets reminders and automatic updates. |
 
 The **About** page shows app details, update controls, and links to other vinoPilot apps.
 
 ## Translation
 
-Download or delete SmolLM3-3B from **Settings → Translation** (shared with
+Download or delete SmolLM3-3B from **Models → Translation** (shared with
 vinoWhisper; not deleted if vinoWhisper uses it). Clicking **Translate…** in the
-player before downloading opens that Settings row. Once downloaded, choosing a
+player before downloading opens that row. Once downloaded, choosing a
 language filters voices to that language and streams translated pieces as they
 arrive, with a **Translation / Original** toggle above the text. The worker
 loads the translation model on demand and unloads it after inactivity.
 
 ## Model management
 
-**Settings → German voices** downloads and deletes Victoria and Martin
+**Speech → German voices** downloads and deletes Victoria and Martin
 (`vinospeak --download-voice` and `--delete-voice`), 166 MB each. The Voice picker
 lists the ones downloaded; **Get German voices…** at its end opens that group.
 
-**Settings → Model** shows disk usage for the Kokoro cache and music models and
+**Models** shows disk usage for the Kokoro cache and music models and
 provides delete buttons (`vinospeak --delete-model` for Kokoro, stopping active
 readings and the worker first). The next run re-downloads as needed.
 
@@ -106,7 +105,7 @@ readings and the worker first). The next run re-downloads as needed.
 - `VINOSPEAK_GUI_QUERY`: run a search query on startup.
 - `VINOSPEAK_GUI_SCREENSHOT=out.png`: save a screenshot after the first preview loads, then exit.
 - `VINOSPEAK_GUI_SPEAK=1`: start reading before capturing (values > 1 set seconds to read).
-- `VINOSPEAK_GUI_SETTINGS=1`: open Settings (`=delete` opens at the delete confirmation).
+- `VINOSPEAK_GUI_SETTINGS=models`: open a settings page by name (`=delete` opens Models at the delete confirmation).
 - `VINOSPEAK_GUI_ABOUT=1`: open About.
 
 `cargo test` runs headless [egui_kittest](https://crates.io/crates/egui_kittest)

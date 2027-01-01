@@ -318,7 +318,7 @@ fn run_with_progress(
 }
 
 /// `htdemucs_6s` doesn't run on the NPU and vinospeak refuses the pair, so an
-/// NPU picked in Settings leaves that model to vinospeak's own choice.
+/// NPU picked on Models leaves that model to vinospeak's own choice.
 fn separate_device(model: StemModel, device: &str) -> String {
     if model == StemModel::Six && device.to_ascii_uppercase().starts_with("NPU") {
         crate::settings::DEFAULT_DEVICE.to_owned()

@@ -1,5 +1,5 @@
 //! The About page: this app, vinopilot.ca and the other vinoPilot apps
-//! (vino-ui's) and its Updates row. What can be changed is on Settings.
+//! (vino-ui's) and its Updates row. Its switches are on General.
 
 use std::path::PathBuf;
 
@@ -26,7 +26,7 @@ pub(super) fn updater() -> Updater {
 }
 
 impl App {
-    /// Settings' Updates switches, each frame. The upgrade replaces the
+    /// General's Updates switches, each frame. The upgrade replaces the
     /// vinospeak every job here runs, so it waits until none is.
     pub(super) fn remind_of_updates(&mut self, ctx: &egui::Context) {
         let install = self.auto_update && !self.working();

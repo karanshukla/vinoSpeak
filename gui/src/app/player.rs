@@ -2,7 +2,7 @@
 //! transport (the round Read aloud / Stop button, what it is doing, the
 //! volume), then what is chosen per reading (Translate, Voice, Speed, and
 //! Save as… to save it to a file), each under its heading, four or two to a
-//! row. What is set once (the blend, the output, the save format) is on Settings.
+//! row. What is set once (the blend, the output, the save format) is on the settings pages.
 
 use vino_ui::a11y;
 use vino_ui::eframe::egui::{self, Color32, RichText, Sense, Stroke};
@@ -10,7 +10,7 @@ use vino_ui::icons::Icon;
 use vino_ui::theme::{self, shape};
 use vino_ui::{Slider, widgets};
 
-use super::App;
+use super::{App, Page};
 use crate::search::Hit;
 
 /// The speed presets, as the player offers them.
@@ -298,7 +298,7 @@ impl App {
     /// Voices by name, under a heading per accent; with a Translate language,
     /// only the voices that speak it (pinned by
     /// `app::tests::translating_offers_only_voices_of_that_language`). German
-    /// voices not downloaded yet lead to Settings (pinned by
+    /// voices not downloaded yet lead to Speech (pinned by
     /// `app::tests::the_picker_leads_to_the_german_voices_until_both_are_there`).
     fn voice_picker(&mut self, ui: &mut egui::Ui) {
         let language = self.translate_to.map(|t| t.language);
@@ -345,7 +345,7 @@ impl App {
             self.blend = None;
         }
         if get_german {
-            self.open_settings();
+            self.open_page(Page::Speech);
         }
     }
 }

@@ -1,5 +1,5 @@
 //! A narrow window's header, in place of the sidebar: the logo and name,
-//! then Files, Reading, Settings and About as tabs. With vino-ui's own title bar it is
+//! then Files, Reading and the other pages as tabs. With vino-ui's own title bar it is
 //! what the window is dragged by, and the window's buttons sit in its top
 //! right corner (pinned by
 //! `app::tests::the_window_buttons_sit_in_the_top_right_corner`).
@@ -20,14 +20,9 @@ const GAP: f32 = 8.0;
 /// The narrow page's tabs.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
+    /// The Read page's list; its reader is `Page(Page::Reader)`.
     Files,
-    Reading,
-    Separate,
-    Vocals,
-    Transcribe,
-    Settings,
-    Appearance,
-    About,
+    Page(Page),
 }
 
 impl App {
@@ -73,17 +68,22 @@ impl App {
             ui.spacing_mut().item_spacing = egui::vec2(18.0, 0.0);
             a11y::tab_list(ui, "Pages");
             let shown = self.tab();
-            let tabs = [
-                (Tab::Files, "Files", true),
-                (Tab::Reading, "Reading", self.selected.is_some()),
-                (Tab::Separate, separate::TITLE, true),
-                (Tab::Vocals, separate::VOCALS_TITLE, true),
-                (Tab::Transcribe, transcribe::TITLE, true),
-                (Tab::Settings, settings::TITLE, true),
-                (Tab::Appearance, settings::APPEARANCE_TITLE, true),
-                (Tab::About, vino_ui::about::TITLE, true),
-            ];
-            for (tab, name, enabled) in tabs {
+            let settings = settings::PAGES.map(|(page, _, title)| (page, title));
+            let pages = [
+                (Page::Reader, "Reading"),
+                (Page::Separate, separate::TITLE),
+                (Page::Vocals, separate::VOCALS_TITLE),
+                (Page::Transcribe, transcribe::TITLE),
+            ]
+            .into_iter()
+            .chain(settings)
+            .chain([
+                (Page::Appearance, settings::APPEARANCE_TITLE),
+                (Page::About, vino_ui::about::TITLE),
+            ])
+            .map(|(page, name)| (Tab::Page(page), name));
+            for (tab, name) in std::iter::once((Tab::Files, "Files")).chain(pages) {
+                let enabled = tab != Tab::Page(Page::Reader) || self.selected.is_some();
                 if widgets::tab(ui, name, shown == tab, enabled, header).clicked() {
                     self.show_tab(tab);
                 }
@@ -93,29 +93,17 @@ impl App {
 
     fn tab(&self) -> Tab {
         if self.listing && self.page == Page::Reader {
-            return Tab::Files;
-        }
-        match self.page {
-            Page::Reader => Tab::Reading,
-            Page::Separate => Tab::Separate,
-            Page::Vocals => Tab::Vocals,
-            Page::Transcribe => Tab::Transcribe,
-            Page::Settings => Tab::Settings,
-            Page::Appearance => Tab::Appearance,
-            Page::About => Tab::About,
+            Tab::Files
+        } else {
+            Tab::Page(self.page)
         }
     }
 
     fn show_tab(&mut self, tab: Tab) {
         self.listing = tab == Tab::Files;
         match tab {
-            Tab::Separate => self.page = Page::Separate,
-            Tab::Vocals => self.page = Page::Vocals,
-            Tab::Transcribe => self.page = Page::Transcribe,
-            Tab::Settings => self.open_settings(),
-            Tab::Appearance => self.open_appearance(),
-            Tab::About => self.open_about(),
-            Tab::Files | Tab::Reading => self.page = Page::Reader,
+            Tab::Files => self.page = Page::Reader,
+            Tab::Page(page) => self.open_page(page),
         }
     }
 
