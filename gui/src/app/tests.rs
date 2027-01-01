@@ -2470,8 +2470,10 @@ fn a_reading_stopped_partway_continues_at_its_sentence_in_the_next_window() {
     let open = || {
         let file = scratch.file("notes.md", THREE);
         let mut h = window(&scratch, FakeIndex::recent(vec![file]));
-        h.state_mut().positions = crate::positions::Positions::load(kept.clone());
         wait_for(&mut h, "One here.");
+        h.state_mut().positions = crate::positions::Positions::load(kept.clone());
+        h.state_mut().find_left_off();
+        h.run_steps(3);
         h
     };
     let mut h = open();
@@ -2479,6 +2481,7 @@ fn a_reading_stopped_partway_continues_at_its_sentence_in_the_next_window() {
     drop(h);
 
     let mut h = open();
+    assert_eq!(h.state().positions.len(), 1, "closing the window kept it");
     h.get_by_role_and_label(Role::Button, "Continue").click();
     assert!(three(read_from(&mut h, &scratch, 2)));
     stop(&mut h);
