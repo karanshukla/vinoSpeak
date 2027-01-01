@@ -48,11 +48,19 @@ XML_ENCODING = re.compile(rb"\A<\?xml[^>]*encoding=[\"']([A-Za-z0-9._-]+)[\"']")
 
 
 @dataclass(frozen=True)
+class Section:
+    title: str | None
+    text: str
+    # 1 for the contents' top level, 2 for an entry under one
+    depth: int = 1
+
+
+@dataclass(frozen=True)
 class Epub:
     title: str | None
     author: str | None
     cover: bytes | None
-    chapters: list[tuple[str | None, str]]
+    chapters: list[Section]
 
 
 def _local(name: str) -> str:
@@ -353,7 +361,7 @@ def _drop_printed_contents(pages: dict[str, _Page], contents: list[_Entry]) -> N
         )
 
 
-def _cut(pages: dict[str, _Page], contents: list[_Entry]) -> list[tuple[str | None, str]]:
+def _cut(pages: dict[str, _Page], contents: list[_Entry]) -> list[Section]:
     """The pages' lines as one run, cut at each place the contents point to.
     A page the contents don't name carries on the chapter before it (pinned by
     `test_epub.py::test_a_chapter_split_over_files_is_one_and_two_in_a_file_are_two`).
@@ -364,19 +372,23 @@ def _cut(pages: dict[str, _Page], contents: list[_Entry]) -> list[tuple[str | No
     for name, page in pages.items():
         starts[name] = len(lines)
         lines += page.lines
-    cuts: dict[int, str | None] = {
-        starts[entry.page] + pages[entry.page].ids.get(entry.fragment, 0): entry.title
+    cuts: dict[int, tuple[str | None, int]] = {
+        starts[entry.page] + pages[entry.page].ids.get(entry.fragment, 0): (
+            entry.title,
+            entry.depth,
+        )
         for entry in contents
         if entry.page in pages and entry.depth <= CONTENTS_DEPTH
     }
     if not cuts:
-        cuts = {starts[name]: page.heading for name, page in pages.items() if page.lines}
+        cuts = {starts[name]: (page.heading, 1) for name, page in pages.items() if page.lines}
     opening = [page.heading for name, page in pages.items() if starts[name] < min(cuts, default=0)]
-    cuts.setdefault(0, next(filter(None, opening), None))
+    cuts.setdefault(0, (next(filter(None, opening), None), 1))
     cut_at = sorted(cuts)
     return [
-        (cuts[start], document("\n\n".join(filter(None, lines[start:end]))))
+        Section(title, document("\n\n".join(filter(None, lines[start:end]))), depth)
         for start, end in zip(cut_at, [*cut_at[1:], len(lines)], strict=True)
+        for title, depth in [cuts[start]]
     ]
 
 
@@ -407,7 +419,7 @@ def load(path: Path) -> Epub:
             _refuse_protected(archive, files, name)
             pages = {file: archive.page(file) for file in files}
             chapters = _cut(pages, package.contents())
-            if not any(text.strip() for _, text in chapters):
+            if not any(c.text.strip() for c in chapters):
                 raise ValueError(f"{name} has no text to read.")
             return Epub(package.title, package.author, package.cover(), chapters)
     except (zipfile.BadZipFile, EOFError, NotImplementedError, RuntimeError) as error:
@@ -416,4 +428,4 @@ def load(path: Path) -> Epub:
 
 def read(path: Path) -> str:
     """The whole book's text for speaking."""
-    return "\n\n".join(text for _, text in load(path).chapters if text.strip())
+    return "\n\n".join(c.text for c in load(path).chapters if c.text.strip())

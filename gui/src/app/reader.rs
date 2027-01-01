@@ -15,7 +15,7 @@ use crate::speech::{self, Part, Place, Preview, Translated};
 use crate::translation;
 
 /// The reading column's widest: about 80 characters of body text.
-const MEASURE: f32 = 680.0;
+pub(super) const MEASURE: f32 = 680.0;
 /// A session's parts, as the toggle offers them.
 const PARTS: [(Part, &str); 2] = [(Part::Summary, "Summary"), (Part::Transcript, "Transcript")];
 /// What vinospeak says in place of a code block (readable.py's CODE_SKIPPED).
@@ -182,6 +182,10 @@ impl App {
                     self.translation_toggle(ui, into);
                     ui.add_space(12.0);
                 }
+                if self.has_chapters() {
+                    self.chapter_bar(ui);
+                    ui.add_space(12.0);
+                }
                 match self.translation_of(&hit) {
                     Some(translated) if !self.show_original => {
                         self.translated_text(ui, translated);
@@ -300,9 +304,15 @@ impl App {
     /// (pinned by `app::tests::the_text_follows_the_reading_until_scrolled_away`).
     fn spoken_text(&self, ui: &mut egui::Ui, preview: &Preview, place: Option<&Place>) {
         let moved = self.marked.as_ref() != place;
-        let mut was_in_sight = self.marked.is_none();
+        let shown = match preview.chapters.get(self.shown.chapter) {
+            Some(chapter) => chapter.paragraphs.clone(),
+            None => 0..preview.paragraphs.len(),
+        };
+        let marked_here = |m: &Place| shown.contains(&m.paragraph);
+        let mut was_in_sight = !self.marked.as_ref().is_some_and(marked_here);
         let mut now = None;
-        for (n, text) in preview.paragraphs.iter().enumerate() {
+        for n in shown.clone() {
+            let text = &preview.paragraphs[n];
             let here =
                 |place: Option<&Place>| place.filter(|p| p.paragraph == n).map(|p| p.bytes.clone());
             let spoken = here(place);
@@ -338,9 +348,11 @@ impl App {
                 widgets::muted(ui, "No readable text found.");
             }
             (_, Some(Ok(preview))) => {
-                widgets::page_scroll(ui, "the text", MEASURE, |ui| {
-                    ui.spacing_mut().item_spacing.y = 12.0;
-                    self.spoken_text(ui, preview, place.as_ref());
+                ui.push_id(self.shown.turns, |ui| {
+                    widgets::page_scroll(ui, "the text", MEASURE, |ui| {
+                        ui.spacing_mut().item_spacing.y = 12.0;
+                        self.spoken_text(ui, preview, place.as_ref());
+                    });
                 });
             }
         }

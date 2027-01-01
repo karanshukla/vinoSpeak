@@ -279,7 +279,9 @@ impl App {
     fn read_aloud_button(&mut self, ui: &mut egui::Ui) {
         let p = theme::palette(ui.ctx());
         let readable = matches!(self.preview, Some(Ok(_))) && !self.model.deleting;
-        let left_off = self.left_off.filter(|_| readable);
+        let left_off = self.left_off_here().filter(|_| readable);
+        let elsewhere = self.left_off.filter(|_| readable && left_off.is_none());
+        let second_line = left_off.or(elsewhere);
         let name = if left_off.is_some() {
             "Continue"
         } else {
@@ -299,18 +301,32 @@ impl App {
         }
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            let lines = if left_off.is_some() { 2.0 } else { 1.0 };
+            let lines = if second_line.is_some() { 2.0 } else { 1.0 };
             let line = ui.text_style_height(&egui::TextStyle::Body);
             ui.add_space((TRANSPORT_HEIGHT - lines * line).max(0.0) / 2.0);
             let shown = ui.label(RichText::new(name).family(theme::semibold()));
             a11y::decorative(ui, shown.id);
             if let Some(at) = left_off {
+                let over = if self.has_chapters() {
+                    "Restart chapter"
+                } else {
+                    "Start over"
+                };
                 let over = ui
-                    .link(RichText::new("Start over").size(12.5))
+                    .link(RichText::new(over).size(12.5))
                     .on_hover_text(format!("You stopped at {:.0}%", at * 100.0));
                 if over.clicked() {
                     let ctx = ui.ctx().clone();
-                    self.read_from(&ctx, 0.0);
+                    self.read_from(&ctx, self.chapter_start());
+                }
+            }
+            if let Some(at) = elsewhere {
+                let back = ui
+                    .link(RichText::new("Continue where you left off").size(12.5))
+                    .on_hover_text(format!("You stopped at {:.0}%", at * 100.0));
+                if back.clicked() {
+                    let ctx = ui.ctx().clone();
+                    self.read_from(&ctx, at);
                 }
             }
         });

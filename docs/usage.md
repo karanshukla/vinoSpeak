@@ -17,7 +17,9 @@ Use `--kind plain|markdown|document` to override suffix detection.
 separate sentence. Non-UTF-8 files are rejected.
 
 An `.epub` is read in order, without its contents list, page numbers and footnote
-markers. Copy-protected (DRM) books are refused.
+markers. Copy-protected (DRM) books are refused. `--print-chapters` prints its
+chapters as JSON, each with a title, its depth in the contents and its text; the
+window uses it to [turn between them](../gui/README.md#chapters).
 
 For Markdown, headings, list items, and table rows become separate sentences;
 links keep their text, images are dropped, bare URLs are read by hostname, and

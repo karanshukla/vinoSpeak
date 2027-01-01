@@ -196,6 +196,16 @@ file changes, it looks for that sentence and takes the copy nearest to the old
 position, or the old position itself when the sentence is gone. SSML has no
 positions, since it can only be read from the start.
 
+## Chapters in the window
+
+`vinospeak --print-chapters` gives the window an EPUB's chapters with their text.
+The window joins them with a blank line, which is exactly what `--print-text`
+prints, so the worker, the kept positions and saving still see one text, and a
+chapter is only an offset into it. A chapter is asked for at the middle of its
+first character because the request's `from` is a rounded share. If the option
+fails (an older vinospeak), the window falls back to `--print-text` and shows
+the book without chapters.
+
 ## Model verification and sessions
 
 Downloads are pinned to a Hugging Face commit with per-file SHA-256 digests. A

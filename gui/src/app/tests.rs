@@ -162,6 +162,10 @@ if [ "$1" = "--serve" ]; then
     exit 0
 fi
 [ -f "$dir/fail-preview" ] && { echo "vinospeak: error: not a UTF-8 text file." >&2; exit 2; }
+if [ "$3" = "--print-chapters" ]; then
+    [ -f "$2.json" ] && exec cat "$2.json"
+    echo "vinospeak: error: unrecognized arguments: --print-chapters" >&2; exit 2
+fi
 if [ "$3" = "--part" ]; then echo "The $4 of the session."
 elif [ "$2" = "-" ]; then cat; else cat "$2"; fi
 "#;
@@ -2622,4 +2626,136 @@ fn the_text_follows_the_reading_until_scrolled_away() {
     say(&mut h, "Paragraph 51.");
     settle(&mut h);
     assert!(in_sight(&h, 11), "left where it was scrolled to");
+}
+
+/// A book of three chapters, the last under the second, open in the window.
+fn book_window(scratch: &Scratch) -> Harness<'static, App> {
+    let file = scratch.file("book.epub", "");
+    let chapters = r#"[{"title": "First", "depth": 1, "text": "One here.\\n\\nOne more."},
+        {"title": "Second", "depth": 1, "text": "Two here."},
+        {"title": "Third", "depth": 2, "text": "Three here.\\n\\nThree more."}]"#;
+    std::fs::write(scratch.0.join("book.epub.json"), chapters).unwrap();
+    let mut h = window(scratch, FakeIndex::recent(vec![file]));
+    wait_for(&mut h, "One here.");
+    h
+}
+
+fn press(h: &mut Harness<'_, App>, button: &str) {
+    h.get_by_role_and_label(Role::Button, button).click();
+    h.run_steps(3);
+}
+
+/// The chapter the last speak request starts in, once there are `count`.
+fn chapter_read(h: &mut Harness<'_, App>, scratch: &Scratch, count: usize) -> usize {
+    let at = read_from(h, scratch, count) as f32;
+    let Some(Ok(preview)) = &h.state().preview else {
+        panic!("no preview");
+    };
+    preview.chapter_at(at)
+}
+
+#[test]
+fn a_book_shows_a_chapter_at_a_time_and_the_bar_turns_to_others() {
+    let scratch = Scratch::new();
+    let mut h = book_window(&scratch);
+    assert!(shows(&h, "One more.") && !shows(&h, "Two here."));
+    let disabled = |h: &Harness<'_, App>, name: &str| {
+        h.get_by_role_and_label(Role::Button, name)
+            .accesskit_node()
+            .is_disabled()
+    };
+    assert!(disabled(&h, "Previous") && !disabled(&h, "Next"));
+    press(&mut h, "Next");
+    assert!(shows(&h, "Two here.") && !shows(&h, "One here."));
+    h.get_by_label("Chapter").click();
+    h.run_steps(5);
+    h.get_by_label("\u{2003}Third").click();
+    h.run_steps(5);
+    assert!(shows(&h, "Three here."));
+    assert!(disabled(&h, "Next") && !disabled(&h, "Previous"));
+    press(&mut h, "Read aloud");
+    assert_eq!(chapter_read(&mut h, &scratch, 1), 2);
+}
+
+#[test]
+fn a_file_without_chapters_has_no_chapter_bar() {
+    let scratch = Scratch::new();
+    let h = notes_window(&scratch, "One here.");
+    assert!(h.query_by_label("Chapter").is_none());
+}
+
+#[test]
+fn a_vinospeak_that_prints_no_chapters_still_shows_the_book() {
+    let scratch = Scratch::new();
+    let file = scratch.file("old.epub", "The whole book.");
+    let mut h = window(&scratch, FakeIndex::recent(vec![file]));
+    wait_for(&mut h, "The whole book.");
+    assert!(h.query_by_label("Chapter").is_none());
+}
+
+#[test]
+fn choosing_a_chapter_moves_the_reading_there_and_keeps_a_pause() {
+    let scratch = Scratch::new();
+    let mut h = book_window(&scratch);
+    hear(&mut h, "Read aloud", "One here.");
+    press(&mut h, "Next");
+    assert_eq!(chapter_read(&mut h, &scratch, 2), 1);
+    assert!(h.state().reading.as_ref().unwrap().paused_at.is_none());
+    h.state_mut().toggle_pause();
+    press(&mut h, "Next");
+    assert_eq!(chapter_read(&mut h, &scratch, 3), 2);
+    assert!(h.state().reading.as_ref().unwrap().paused_at.is_some());
+}
+
+#[test]
+fn the_chapter_shown_follows_the_reading() {
+    let scratch = Scratch::new();
+    let mut h = book_window(&scratch);
+    hear(&mut h, "Read aloud", "One more.");
+    assert!(shows(&h, "One more."));
+    say(&mut h, "Two here.");
+    assert!(selected(&h, "Two here.") && !shows(&h, "One more."));
+}
+
+#[test]
+fn a_book_left_in_one_chapter_can_be_read_from_another_or_continued() {
+    let scratch = Scratch::new();
+    let mut h = book_window(&scratch);
+    hear(&mut h, "Read aloud", "Three more.");
+    stop(&mut h);
+    press(&mut h, "Previous");
+    assert!(h.query_by_label("Continue").is_none());
+    h.get_by_label("Continue where you left off").click();
+    assert_eq!(chapter_read(&mut h, &scratch, 2), 2);
+    say(&mut h, "Three more.");
+    stop(&mut h);
+    h.get_by_label("Restart chapter").click();
+    let start = read_from(&mut h, &scratch, 3) as f32;
+    assert_eq!(start, h.state().chapter_start());
+
+    say(&mut h, "Three more.");
+    stop(&mut h);
+    let ctx = h.ctx.clone();
+    h.state_mut().load_preview(&ctx);
+    h.state_mut().shown = Default::default();
+    wait_for(&mut h, "Three here.");
+}
+
+#[test]
+fn the_contents_open_at_the_chapter_shown() {
+    let scratch = Scratch::new();
+    let file = scratch.file("long.epub", "");
+    let chapters: Vec<_> = (100..200)
+        .map(|n| serde_json::json!({"title": format!("Title {n}"), "depth": 1, "text": format!("Text {n}.")}))
+        .collect();
+    let json = serde_json::to_string(&chapters).unwrap();
+    std::fs::write(scratch.0.join("long.epub.json"), json).unwrap();
+    let mut h = window(&scratch, FakeIndex::recent(vec![file]));
+    wait_for(&mut h, "Text 100.");
+    h.state_mut().shown.chapter = 80;
+    h.run_steps(3);
+    h.get_by_label("Chapter").click();
+    h.run_steps(60);
+    let entry = h.get_by_label("Title 180").rect();
+    assert!(entry.top() > 0.0 && entry.bottom() < 700.0, "{entry:?}");
 }
