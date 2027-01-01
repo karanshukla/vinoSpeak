@@ -18,6 +18,9 @@ inference and playback run through the `vinospeak` CLI.
   (`pitch`) over an optional region, inspect piano roll, note list, or guitar
   tab, audition `check` / `slow` clips, and export MIDI.
 
+Separate, Vocals and Transcribe need the `vinospeak[music]` packages. Without
+them, those pages show an **Install** button that runs `vinospeak --install-music`.
+
 ## Running and installing
 
 ```bash

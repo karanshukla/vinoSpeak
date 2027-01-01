@@ -554,7 +554,7 @@ def test_pitch_missing_librosa_raises_music_dependency_error(monkeypatch):
 
     monkeypatch.delitem(sys.modules, "librosa", raising=False)
     monkeypatch.setattr(builtins, "__import__", _block)
-    with pytest.raises(MusicDependencyError, match=r"vinospeak\[music\]"):
+    with pytest.raises(MusicDependencyError, match="--install-music"):
         pitch._require_librosa()
 
 

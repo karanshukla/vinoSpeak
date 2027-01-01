@@ -9,7 +9,8 @@ from __future__ import annotations
 SUBCOMMANDS = ("separate", "notes", "pitch", "check", "slow", "play")
 
 MISSING_MUSIC_EXTRA = (
-    "Music features require the optional extra. Install it with: pip install 'vinospeak[music]'"
+    "Music features need packages that aren't installed. Install them with: "
+    "vinospeak --install-music"
 )
 
 

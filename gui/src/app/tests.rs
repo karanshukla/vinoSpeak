@@ -59,6 +59,17 @@ if [ "$1" = "--delete-model" ]; then
     echo "Deleted the model and its compiled cache (2 MB)."
     exit 0
 fi
+if [ "$1" = "--music-status" ]; then
+    [ -f "$dir/old-vinospeak" ] && { echo "vinospeak: error: unrecognized arguments: --music-status" >&2; exit 2; }
+    [ -f "$dir/no-music" ] && echo "not installed" || echo "installed"
+    exit 0
+fi
+if [ "$1" = "--install-music" ]; then
+    [ -f "$dir/fail-music" ] && { echo "vinospeak: error: Could not install the music packages: dns error" >&2; exit 2; }
+    rm -f "$dir/no-music"
+    echo "Installed the music packages."
+    exit 0
+fi
 if [ "$1" = "separate" ]; then
     printf '%s\n' "$*" >> "$dir/separate-args"
     echo '{"event": "progress", "done": 1, "total": 2}' >&2
@@ -2118,6 +2129,60 @@ fn read_aloud_and_save_are_disabled_while_the_model_is_deleting() {
             .accesskit_node()
             .is_disabled()
     );
+}
+
+fn is_disabled(h: &Harness<'_, App>, button: &str) -> bool {
+    h.get_by_role_and_label(Role::Button, button)
+        .accesskit_node()
+        .is_disabled()
+}
+
+#[test]
+fn a_music_page_installs_its_missing_packages() {
+    let scratch = Scratch::new();
+    scratch.mode("no-music");
+    scratch.mode("fail-music");
+    let mut h = window_sized(&scratch, FakeIndex::default(), 1000.0);
+    h.get_by_role_and_label(Role::Tab, "Vocals").click();
+    wait_for(&mut h, "Install");
+    let song = scratch.file("song.mp3", "").path;
+    h.state_mut().set_separate_file(song.clone());
+    h.state_mut().set_transcribe_file(song);
+    h.run();
+    assert!(is_disabled(&h, "Separate vocals"));
+
+    h.get_by_role_and_label(Role::Button, "Install").click();
+    wait_for(&mut h, "Try again");
+    assert!(shows(&h, "dns error"));
+
+    h.get_by_role_and_label(Role::Tab, "Transcribe").click();
+    wait_for(&mut h, "Practice clip");
+    assert!(is_disabled(&h, "Transcribe"));
+
+    std::fs::remove_file(scratch.0.join("fail-music")).unwrap();
+    h.get_by_role_and_label(Role::Button, "Try again").click();
+    wait_until(&mut h, "the packages are installed", |h| {
+        !h.state().music_packages.block_runs()
+    });
+    h.run();
+    assert!(h.query_by_label("Try again").is_none());
+    assert!(!is_disabled(&h, "Transcribe"));
+}
+
+#[test]
+fn a_vinospeak_that_cant_say_leaves_the_music_pages_usable() {
+    let scratch = Scratch::new();
+    scratch.mode("old-vinospeak");
+    let mut h = window_sized(&scratch, FakeIndex::default(), 1000.0);
+    h.get_by_role_and_label(Role::Tab, "Separate").click();
+    wait_until(&mut h, "vinospeak was asked", |h| {
+        h.state().music_packages == super::music_packages::MusicPackages::Usable
+    });
+    let song = scratch.file("song.mp3", "").path;
+    h.state_mut().set_separate_file(song);
+    h.run();
+    assert!(h.query_by_label("Install").is_none());
+    assert!(!is_disabled(&h, "Separate stems"));
 }
 
 #[test]
