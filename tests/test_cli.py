@@ -565,6 +565,31 @@ def test_an_epub_is_printed_and_takes_no_kind(tmp_path, capsys):
     assert "--kind does not apply to an EPUB" in capsys.readouterr().err
 
 
+def test_an_epubs_chapters_join_into_the_text_it_prints(config_home, tmp_path, capsys):
+    lexicon = tmp_path / "words.toml"
+    lexicon.write_text('[words]\nsecond = "2nd"\n')
+    asked = ["--file", str(epub_file(tmp_path)), "--lexicon", str(lexicon)]
+    cli.main([*asked, "--print-chapters"])
+    chapters = json.loads(capsys.readouterr().out)
+    assert [(c["title"], c["depth"]) for c in chapters] == [("One", 1), ("Two", 1)]
+    assert "2nd." in chapters[1]["text"]
+    cli.main([*asked, "--print-text"])
+    assert "\n\n".join(c["text"] for c in chapters) + "\n" == capsys.readouterr().out
+
+
+def test_only_a_readable_epub_has_chapters_to_print(tmp_path, capsys):
+    broken = tmp_path / "broken.epub"
+    broken.write_text("not a zip")
+    for argv, said in (
+        (["Hello."], "requires an EPUB"),
+        (["--file", str(tmp_path / "a.md")], "requires an EPUB"),
+        (["--file", str(broken)], "is not an EPUB"),
+    ):
+        with pytest.raises(SystemExit):
+            cli.main([*argv, "--print-chapters"])
+        assert said in capsys.readouterr().err
+
+
 def test_an_m4b_without_ffmpeg_says_it_saves_a_folder(books, tmp_path, capsys):
     cli.main(["--file", str(epub_file(tmp_path)), "--output", str(tmp_path / "out.m4b")])
     ((book, to, _),) = books

@@ -2,7 +2,7 @@
 //! pauses, the recent files, and the chosen file's preview. Each is fetched
 //! on a thread and comes back as a `Reply`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -51,6 +51,13 @@ fn source(index: &dyn Index, hit: &Hit, part: Part) -> anyhow::Result<Source> {
         }
         Kind::Session { .. } => Ok(Source::Session(hit.path.clone(), part)),
         _ => Ok(Source::File(hit.path.clone())),
+    }
+}
+
+fn preview_of(vinospeak: &Path, source: &Source) -> anyhow::Result<Preview> {
+    match source {
+        Source::File(path) if search::is_epub(path) => speech::book_preview(vinospeak, path),
+        _ => speech::preview(vinospeak, source).map(Preview::new),
     }
 }
 
@@ -159,7 +166,7 @@ impl App {
         let (index, vinospeak) = (self.index.clone(), self.vinospeak.clone());
         std::thread::spawn(move || {
             let text = source(index.as_ref(), &hit, part)
-                .and_then(|source| speech::preview(&vinospeak, &source));
+                .and_then(|source| preview_of(&vinospeak, &source));
             let _ = tx.send(Reply::Preview(previewed, text));
             ctx.request_repaint();
         });
@@ -297,18 +304,17 @@ impl App {
         &mut self,
         ctx: &egui::Context,
         previewed: u64,
-        text: anyhow::Result<String>,
+        text: anyhow::Result<Preview>,
     ) {
         let for_another_file_or_part = previewed != self.previewed;
         if for_another_file_or_part {
             return;
         }
-        let preview = text
-            .map(|text| Arc::new(Preview::new(text)))
-            .map_err(|e| format!("{e:#}"));
+        let preview = text.map(Arc::new).map_err(|e| format!("{e:#}"));
         let readable = preview.is_ok();
         self.preview = Some(preview);
         self.find_left_off();
+        self.open_at_left_off();
         if readable {
             self.start_worker(ctx);
         }

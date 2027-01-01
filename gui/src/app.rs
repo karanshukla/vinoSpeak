@@ -10,6 +10,7 @@
 //! - `files`: the search, the recent files, the chosen file's preview
 //! - `reading`: the worker and the reading under way
 //! - `position`: where each file was left off
+//! - `chapters`: a book's chapter shown, and turning to another
 //! - `model`: the downloaded model's size, voices and deletion
 //! - `german`: the German voices' downloads; `download`: a model row's buttons
 //! - `translation`: the translation model's download, and the Translate picker
@@ -24,6 +25,7 @@
 mod about;
 mod api;
 mod capture;
+mod chapters;
 mod choices;
 mod controls;
 mod download;
@@ -84,7 +86,7 @@ enum Reply {
         chosen: anyhow::Result<Option<PathBuf>>,
     },
     /// The preview for the `previewed` it was asked for.
-    Preview(u64, anyhow::Result<String>),
+    Preview(u64, anyhow::Result<Preview>),
     /// What `vinospeak --delete-model` said.
     Deleted(anyhow::Result<String>),
     /// What `vinospeak --download-` or `--delete-translation-model` said.
@@ -166,6 +168,8 @@ pub struct App {
     positions: Positions,
     /// Where the previewed text was left off, 0 to 1, if it was.
     left_off: Option<f32>,
+    /// The chapter of a book the reader shows.
+    shown: chapters::Shown,
     /// The sentence the reader last marked, while one is playing.
     marked: Option<speech::Place>,
     /// Counts the previews asked for, so a late one for another file or part is dropped.
@@ -326,6 +330,7 @@ impl App {
             preview: None,
             positions: Positions::default(),
             left_off: None,
+            shown: chapters::Shown::default(),
             marked: None,
             previewed: 0,
             part: Part::Summary,
@@ -468,6 +473,7 @@ impl App {
         self.space_pauses(ctx);
         self.follow_media_controls(ctx);
         self.follow_new_settings(ctx);
+        self.follow_chapter();
         self.follow_api(ctx);
         ctx.accesskit_node_builder(egui::accesskit_root_id(), |node| {
             node.set_label("vinoSpeak")

@@ -109,6 +109,40 @@ pub fn preview(vinospeak: &Path, source: &Source) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// An EPUB's text with its chapters, or plain where vinospeak can't give them:
+/// one older than `--print-chapters`, or a book it refuses, whose reason
+/// `--print-text` gives.
+pub fn book_preview(vinospeak: &Path, file: &Path) -> Result<Preview> {
+    chapters(vinospeak, file)
+        .or_else(|_| preview(vinospeak, &Source::File(file.to_owned())).map(Preview::new))
+}
+
+fn chapters(vinospeak: &Path, file: &Path) -> Result<Preview> {
+    let out = Command::new(vinospeak)
+        .arg("--file")
+        .arg(file)
+        .arg("--print-chapters")
+        .stdin(Stdio::null())
+        .output()
+        .context(NOT_RUNNABLE)?;
+    if !out.status.success() {
+        bail!("{}", last_line(&String::from_utf8_lossy(&out.stderr)));
+    }
+    let chapters: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout)?;
+    let chapters = chapters.iter().map(printed_chapter).collect::<Option<_>>();
+    Ok(Preview::of_chapters(
+        chapters.context("vinospeak's chapters weren't understood")?,
+    ))
+}
+
+fn printed_chapter(printed: &serde_json::Value) -> Option<PrintedChapter> {
+    Some(PrintedChapter {
+        title: printed.get("title")?.as_str()?.to_owned(),
+        depth: usize::try_from(printed.get("depth")?.as_u64()?).ok()?,
+        text: printed.get("text")?.as_str()?.to_owned(),
+    })
+}
+
 /// The preview as paragraphs, each on one line: vinospeak keeps the file's
 /// line breaks, which mean nothing once spoken.
 pub fn paragraphs(text: &str) -> Vec<String> {
@@ -139,7 +173,29 @@ pub fn paragraphs(text: &str) -> Vec<String> {
 pub struct Preview {
     pub text: String,
     pub paragraphs: Vec<String>,
+    /// A book's, in order; empty for any other file.
+    pub chapters: Vec<Chapter>,
+    characters: usize,
 }
+
+/// A chapter as `vinospeak --print-chapters` gives it.
+pub struct PrintedChapter {
+    pub title: String,
+    pub depth: usize,
+    pub text: String,
+}
+
+/// A chapter's place in its book's text.
+pub struct Chapter {
+    pub title: String,
+    /// 1, or 2 under a part.
+    pub depth: usize,
+    /// Its first character.
+    start: usize,
+    pub paragraphs: std::ops::Range<usize>,
+}
+
+const BETWEEN_CHAPTERS: &str = "\n\n";
 
 /// A sentence of a preview's text, in characters of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,7 +220,48 @@ impl Preview {
     pub fn new(text: String) -> Self {
         Self {
             paragraphs: paragraphs(&text),
+            chapters: Vec::new(),
+            characters: text.chars().count(),
             text,
+        }
+    }
+
+    pub fn of_chapters(printed: Vec<PrintedChapter>) -> Self {
+        let mut book = Self::new(String::new());
+        for PrintedChapter { title, depth, text } in printed {
+            if !book.chapters.is_empty() {
+                book.text.push_str(BETWEEN_CHAPTERS);
+                book.characters += BETWEEN_CHAPTERS.len();
+            }
+            let first = book.paragraphs.len();
+            book.paragraphs.extend(paragraphs(&text));
+            book.chapters.push(Chapter {
+                title,
+                depth,
+                start: book.characters,
+                paragraphs: first..book.paragraphs.len(),
+            });
+            book.characters += text.chars().count();
+            book.text.push_str(&text);
+        }
+        book
+    }
+
+    /// The chapter `at` (0 to 1) into the text falls in; 0 without chapters.
+    pub fn chapter_at(&self, at: f32) -> usize {
+        let character = (f64::from(at) * self.characters as f64) as usize;
+        self.chapters
+            .partition_point(|c| c.start <= character)
+            .saturating_sub(1)
+    }
+
+    /// Where a chapter starts, 0 to 1 into the text: the middle of its first
+    /// character, which no rounding moves into the chapter before (pinned by
+    /// `speech::tests::every_chapter_of_a_long_book_starts_in_itself`).
+    pub fn chapter_start(&self, chapter: usize) -> f32 {
+        match self.chapters.get(chapter) {
+            Some(c) if c.start > 0 => ((c.start as f64 + 0.5) / self.characters as f64) as f32,
+            _ => 0.0,
         }
     }
 
@@ -650,6 +747,40 @@ mod tests {
     fn paragraphs_join_their_lines_and_drop_blank_runs() {
         let text = "\n\nTitle.\n\n\nOne line\nand the next.\n\n";
         assert_eq!(paragraphs(text), ["Title.", "One line and the next."]);
+    }
+
+    fn printed(title: &str, text: String) -> PrintedChapter {
+        PrintedChapter {
+            title: title.to_owned(),
+            depth: 1,
+            text,
+        }
+    }
+
+    #[test]
+    fn a_book_is_its_chapters_a_blank_line_apart() {
+        let book = Preview::of_chapters(vec![
+            printed("One", "Été.\n\nFirst.".to_owned()),
+            printed("Two", "Second.".to_owned()),
+        ]);
+        assert_eq!(book.text, "Été.\n\nFirst.\n\nSecond.");
+        assert_eq!(book.paragraphs, paragraphs(&book.text));
+        assert_eq!(book.chapters[0].paragraphs, 0..2);
+        assert_eq!(book.chapters[1].paragraphs, 2..3);
+        assert_eq!(book.chapters[1].start, 14);
+    }
+
+    #[test]
+    fn every_chapter_of_a_long_book_starts_in_itself() {
+        let chapters = (1..=900).map(|n| printed("", "word. ".repeat(n)));
+        let book = Preview::of_chapters(chapters.collect());
+        assert!(book.characters > 2_000_000);
+        for (n, chapter) in book.chapters.iter().enumerate() {
+            let at = book.chapter_start(n);
+            assert_eq!(book.chapter_at(at), n);
+            let sent = f64::from(at) * book.characters as f64;
+            assert_eq!(sent as usize, chapter.start, "as serve.py places it");
+        }
     }
 
     #[test]

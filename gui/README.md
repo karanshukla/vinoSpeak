@@ -77,6 +77,16 @@ For vinoWhisper sessions, a **Summary / Transcript** toggle switches parts
   the session bus; position and length are estimated from text (see
   [docs/architecture.md](../docs/architecture.md#media-controls)).
 
+## Chapters
+
+An EPUB is shown a chapter at a time. The contents list, **Previous** and **Next**
+above the text turn to another chapter; typing in the open list jumps to a title.
+**Read aloud** starts at the chapter shown and carries on through the book, and the
+page turns along with it. Turning to a chapter during a reading moves the
+reading there, still paused if it was. A book opens at the chapter it was left
+off in. From another chapter, **Continue where you left off** goes back, and
+**Restart chapter** replaces **Start over**.
+
 ## Settings pages
 
 What is set once has its own pages in the sidebar, below the audio modes:
